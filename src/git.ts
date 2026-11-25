@@ -1161,12 +1161,11 @@ export async function branches(cwd: string, selected?: string): Promise<{ curren
 }
 
 /** Switch to an existing branch.
- *  `--end-of-options` precedes the operand: without it a caller-supplied
- *  branch beginning with `-` is parsed as an OPTION, so `-f` force-discarded
- *  the worktree changes and `--work-tree=…` redirected the checkout. Same
- *  guard as show / commitDiff / revert / cherryPick (4100e16). */
+ *  `git switch` accepts `--end-of-options` even on Git versions whose
+ *  `checkout` treats it as a pathspec. The sentinel keeps a caller-supplied
+ *  branch beginning with `-` from becoming an option. */
 export async function checkout(cwd: string, branch: string, selected?: string): Promise<void> {
-  await runGit(await repoRoot(cwd, selected), ['checkout', '--end-of-options', branch])
+  await runGit(await repoRoot(cwd, selected), ['switch', '--end-of-options', branch])
 }
 
 /** All refs plus HEAD in child-before-parent order for graph lanes, pageable

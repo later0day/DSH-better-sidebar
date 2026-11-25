@@ -508,11 +508,9 @@ describe('git parsing', () => {
   })
 
   it('never lets a branch operand reach git as an option (checkout)', async () => {
-    // A caller-supplied branch name went into argv as a bare operand, so `-f`
-    // was parsed as git's OPTION and force-discarded the worktree changes
-    // (`--work-tree=…` redirected the checkout). The sentinel ends option
-    // parsing — the same guard 4100e16 added to show / commitDiff / revert /
-    // cherryPick, which missed this call.
+    // Git 2.43 treats `checkout --end-of-options other` as a pathspec, while
+    // `switch --end-of-options other` safely accepts the branch. A malicious
+    // operand must still leave unsaved work untouched.
     const root = mkdtempSync(join(tmpdir(), 'dsh-git-checkout-'))
     try {
       execFileSync('git', ['init', '-q'], { cwd: root })

@@ -197,7 +197,10 @@ async function onScreenSession(page: Page): Promise<string | undefined> {
  * @returns the new session's id.
  */
 async function newConversation(page: Page, from: string | undefined): Promise<string> {
-  await page.getByRole('button', { name: /^(New session|新建会话)$/ }).first().click()
+  // The brand has the same accessible name, but clicking its local-build text
+  // copies the version instead of starting a session. Choose the labeled action.
+  await page.getByRole('button', { name: /^(New session|新建会话)$/ })
+    .filter({ hasText: /^(New Session|新建会话)$/ }).click()
   await expect.poll(() => onScreenSession(page), { timeout: 60_000 }).not.toBe(from)
   const now = await onScreenSession(page)
   if (now === undefined) throw new Error('the new conversation did not take the right sidebar seat')
