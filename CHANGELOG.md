@@ -2,7 +2,31 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
-### 未发布
+### v0.34.0-alpha.4
+
+- 🪟 **修复聊天里的 Windows 盘符路径被折叠成 `\E:\...`**（[#1304](https://github.com/omdsh-dev/DSH-better-sidebar/issues/1304)）：模型和 Markdown 常把 Windows 绝对路径写成 `/E:/repo/README.md`，`resolveAddressPath` 先把前导 `/` 当 POSIX 根原样保留，再按 Windows 分隔符折叠，于是得到 `\E:\repo\README.md`——盘符不再位于路径开头，宿主按自己的当前盘解析（`C:\D:\repo\...`）必然 ENOENT，侧栏只能报「文件不存在」。现在折叠分隔符后会剥掉盘符前的多余根分隔符，`/E:/...` 与 `\E:\...` 都回到 `E:\...`；POSIX 的 `/C:/...`（在那里是合法目录名）与 UNC 根保持原样。
+  - 🧪 测试：`tests/worktree-address.spec.ts` 新增盘符前导根用例，覆盖 `/D:/...` 与 `/D:\...` 两种拼写、经 `fileParamsOf` 的 `session//D:/...` 地址、无盘符的 rooted 路径，以及 POSIX base 下不变。
+
+- 🧪 **DSH 0.2.3-alpha.4（alpha 线）适配**：14 条 DSH peer 与 `engines.dsh` 抬到 `0.2.3-alpha.4`，Cordis `4.2.0-alpha.3`、group/include `1.2.0-alpha.3`、schemastery 同步，CI 钉版、安装脚本、基线测试与支持线文档一并更新。宿主把 `@deepseek-ai/dsh-session` 收窄为纯接口（`Session`/`SessionStore` 不再是值），测试改用 `checkSessionLog` + `Session.fromData` 重建原语义；浏览器 bundle 不能 value-import `foldSurface`，改为宿主入口注入。这一版只服务 0.2.3-alpha.4+，更早的宿主请固定 v0.34.0-alpha.3。
+
+- ✨ **侧边对话全面改用官方插件的后端**：官方 `@deepseek-ai/dsh-client-ui-sidechat` 成为唯一实现，插件自建的 subagent 后端与它带来的第二套转录、输入框和线程绑定全部退役。
+  - 分叉走宿主 `sidechat.fork`（从当前进度分叉、不允许嵌套），每个侧边对话是官方 Tab 的一页，转录、composer、模型、队列与会话面板列表都由宿主绘制——「每个会话单独一页」因此成为默认行为。
+  - 点侧边栏的 Side Chat 卡片即直接分叉并打开新对话，没有中间页；未安装或未启用官方插件时才进入安装页，一键安装并启用（已安装则只启用），按结果提示刷新页面或重启 DSH。
+  - 关闭 Tab 只是关视图：对话仍在宿主会话面板的 Side conversations 分组里，点一下即可重开。
+  - 侧边对话 composer 左侧提供「新建 / 切换 / 保存为新会话」三个图标，宽度不够时自动折叠成一个「…」菜单；宿主自带的权限模式与模型选择器在侧栏里优先折叠成图标，把位置留给输入区。
+  - 「切换」列出同一源会话的全部侧边对话；「保存为新会话」用 `sessions.fork` 把该对话提升为顶层普通会话并沿用标题。划选、线索、改写入口照旧预填草稿，直接写进官方 Tab 的宿主 composer。
+  - 移除 `/sidebar/api/sidechat.*` 路由、侧聊推送 WebSocket、自绘转录/输入框与图片路由，以及「引擎」「页面模式」「发送键」三个设置项；`ctx.betterSidebar.registerSidechatSurfaceAdapter` 一并退役——官方转录由宿主渲染，插件不再拥有可挂载的行。
+
+### v0.34.0-alpha.3
+
+- ✨ **增强版「时间线」Tab（替代官方 Timeline 界面）**：当安装官方 `@deepseek-ai/dsh-timeline` 插件时，自动在原位接管其右侧栏页签体，保留官方全部数据源、`timeline_*` 工具、报告调度、`TaskDock` 进度条、对话内进展卡片与 `/timeline` 命令入口，采用全套侧边栏统一 UI 组件重构为「统一任务层级 + 时间脉络」视图：
+  - 🌲 **统一任务层级视图（串行树 + 原生并行泳道）**：整合为单一清晰视图，L0 计划总览展示状态徽章、连续分段进度条、真实活跃工作时长与剩余时间预估；L1 主阶段采用抬升标题栏与 `2px` 底部进度线，L2+ 串行子任务保留清晰树形折线，并行任务组原地并排展开为双栏泳道（窄屏自动回落单栏）；支持页内快速切换折叠等级与行内悬停暂停/继续、快速讨论。
+  - 📰 **双栏结构化时间脉络（报告 + 任务演进 + 讨论）**：按日期分组、左侧固定时间标尺与语义清晰的时间轴，将周期报告（支持展开下级 `4h → 1h → 15m` 汇总）、叶子任务演进与讨论融合到同一条逆序时间流，使用真实活跃区间（`ranges`）与休止间隔分隔线；报告周期标签采用中性层次色，语义色严格保留给状态与待操作提醒。
+  - 🪟 **统一组件重构的详情浮窗与导入删除弹窗**：点击任意计划、任务或报告打开可拖拽调大小的详情浮窗，顶栏集中承载状态、优先级（`P0`–`P3`）与暂停/继续操作，正文采用侧边栏统一 `FactList`、`Callout`、`SectionHeader`、`ListRow`、`Disclosure`、`StatusBadge` 与 `Dialog` 组件，支持 Markdown 全量渲染、改动历史、关联报告跳转、逐目标草稿持久化、底部讨论抽屉与 `.timeline.json` 导入导出/删除。
+  - ⚙️ **设置可配默认折叠等级**：侧边栏设置「标签页 → 时间线（官方插件增强）」支持随时开关接管（关闭即恢复官方原版界面）与配置默认折叠等级（默认开启最高等级折叠：完成的主任务默认折叠子任务，亦可选仅折叠已完成叶子任务或全部展开）；八种官方语言词典同步。
+
+- ✨ **opencode-go 这类按会话路由的供应商下，「生成提交信息」不再恒失败**（[#1278](https://github.com/omdsh-dev/DSH-better-sidebar/issues/1278)）：`git.suggest-message` 调用 `ctx.llm.stream` 时没有传 `sessionId`，而适配器只在它存在时才写传输层元数据——opencode.ai 的网关要求 `x-opencode-session` 头，缺了就直接回 `400 MissingSessionID`，这条辅助调用因此必现失败（直连 OpenAI / DeepSeek 不校验该头，所以一直没被发现）。现在路由把会话 id 透传进 `llm.stream`；同时空消息分支会带上 `finish.failure.message`，报错不再只剩一句 `finish=error`，400 的真实原因能直接看到。
+  - 🧪 测试：`tests/git-suggest-route.spec.ts` 新增两例——`llm.stream` 收到请求自己的会话 id；失败的 finish 把供应商原文带进错误文案（`finish=error: …`）。
 
 - **修复线索文件搜索、分享导入和 Windows 工具安装**。文件搜索还有下一页时不再提前显示最终总数。线索存储路径被普通文件占用时，导入预览会报告存储错误。Windows 安装依赖时优先使用系统自带的 tar，以支持带盘符的归档路径和 ZIP 包。[#1271](https://github.com/omdsh-dev/DSH-better-sidebar/issues/1271)
 

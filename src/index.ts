@@ -35,9 +35,9 @@ import { compileExcludePatterns } from './exclude-patterns.ts'
 import { decodeHtmlUrl } from './html-route.ts'
 import { registerBundleRoute } from './bundle-route.ts'
 import { createDirectoryWatchers, type DirectoryWatchers } from './fs-watch.ts'
-import { createSidechatPushHub } from './sidechat-push.ts'
 import { createSelectionTranslationHandler } from './selection-translation.ts'
-import { parentModelSelection, type SidechatLogEvent } from './sidechat-core.ts'
+import { parentModelSelection, type SessionLogEvent } from './session-model-selection.ts'
+import { LLM_REQUEST_SOURCE_KIND } from './llm-request-source.ts'
 import { launchExternal } from './open-external.ts'
 import { createArchiveTasks, respondArchiveDownload, type ArchiveTasks } from './archive-route.ts'
 import * as git from './git.ts'
@@ -47,10 +47,7 @@ import { AgentOpenRegistry, registerOpenTool, type AgentOpenRequest } from './ag
 import { buildSubagentLiveApi, type SidebarSubagentLiveRoutes } from './subagent-live-route.ts'
 import { buildTeamsApi, type SidebarTeamsRoutes } from './team-routes.ts'
 import { buildWorkflowsApi, type SidebarWorkflowRoutes } from './workflow-routes.ts'
-import { buildSidechatApi } from './sidechat-routes.ts'
 import { createAssistantLiveBuffer, type AssistantLiveBuffer } from './assistant-live.ts'
-import { readSidechatImage } from './sidechat-routes.ts'
-import { SIDECHAT_METADATA_BYTES, sidechatPromptBodyLimit } from './sidechat-image-admission.ts'
 import { MAX_CLUE_SAVE_BODY_BYTES, readJsonBody, readTextBody, requireString, SidebarError, writeError, writeJson, writeOk } from './wire.ts'
 import { byteRangeOf, streamFileToResponse } from './file-stream.ts'
 import { fileReadError } from './fs-read-error.ts'
@@ -94,8 +91,6 @@ export type { SidebarConfig, ResolvedSidebarConfig }
 export type { Context } from './context-types.ts'
 export type {
   BetterSidebarService,
-  SidechatSurface,
-  SidechatSurfaceAdapter,
   TabDescriptor,
   TabComponentProps,
   FileViewerDescriptor,
@@ -413,10 +408,18 @@ interface LlmServiceFace {
  * and checked: a deployment without the LLM surface gets a clean 503 instead
  * of a TypeError. Chunks are assembled with the harness's own BlockAssembler
  * — the same chunk-to-message algorithm the agent loop uses.
+ *
+ * `sessionId` is the conversation this suggestion belongs to. The harness
+ * forwards it to the adapter as transport metadata, and some providers route
+ * on it: opencode.ai's gateway rejects a request without the
+ * `x-opencode-session` header that the pi-ai adapter only emits when the
+ * field is present (#1278). The official auxiliary calls
+ * (`dsh-session-title-llm`) pass it for the same reason.
  */
 async function streamCommitMessage(
   ctx: Context,
   route: CommitModelRoute,
+  sessionId: string,
   system: string,
   user: string,
 ): Promise<string> {
@@ -433,11 +436,14 @@ async function streamCommitMessage(
     for await (const chunk of llm.stream({
       provider: route.provider,
       model: route.model,
+      // Branded at the type level only: the route already carries the plain
+      // session id string the request arrived with.
+      sessionId: sessionId as GenerateOptions['sessionId'],
       messages: [createUserMessage({
         content: [{ type: 'text', text: user }],
         // The plugin's producer-owned source kind (0.1.7 removed the shared
-        // `plugin` catch-all): see SIDE_INJECTION_SOURCE_KIND.
-        source: { kind: 'plugin:dsh-better-sidebar' },
+        // `plugin` catch-all): see LLM_REQUEST_SOURCE_KIND.
+        source: { kind: LLM_REQUEST_SOURCE_KIND, form: 'catalog' },
       })],
       system,
       maxTokens: SUGGEST_MAX_TOKENS,
@@ -462,11 +468,19 @@ async function streamCommitMessage(
   if (message === '') {
     // The finish reason separates "the model stopped without text" (often a
     // reasoning model that spent its budget thinking) from a transport
-    // failure, so the panel's error line stays actionable.
-    const finish = (assembler.finish as { kind?: unknown } | undefined)?.kind
+    // failure, so the panel's error line stays actionable. A FAILING finish
+    // also carries the provider's own text in `failure.message`; dropping it
+    // left every rejected request reading `finish=error` and nothing else, so
+    // the user could not even tell a missing routing header from a bad key
+    // (#1278).
+    const finish = assembler.finish as
+      | { kind?: unknown; failure?: { message?: unknown } }
+      | undefined
+    const kind = typeof finish?.kind === 'string' ? finish.kind : 'unknown'
+    const failure = typeof finish?.failure?.message === 'string' ? finish.failure.message.trim() : ''
     throw new SidebarError(
       'git-suggest-error',
-      `the model returned an empty message (finish=${typeof finish === 'string' ? finish : 'unknown'})`,
+      `the model returned an empty message (finish=${kind}${failure === '' ? '' : `: ${failure}`})`,
       500,
     )
   }
@@ -538,7 +552,6 @@ function buildApi(
   getSettings: () => SidebarSettingsFace | undefined,
   assistantLive: AssistantLiveBuffer,
   archiveTasks: ArchiveTasks,
-  sidechatSignal: AbortSignal,
 ): Record<string, ApiMethod> {
   /**
    * Same-key sharing for the shared cwd path. Every file/Git route below
@@ -907,7 +920,7 @@ function buildApi(
       if (llm === undefined) throw new SidebarError('selection-error', 'the harness LLM service is unavailable', 503)
       return createSelectionTranslationHandler({ llm, resolveModel: sessionId => {
         const events = ctx.sessions.get(sessionId)?.snapshotEvents()
-        const selected = events === undefined ? undefined : parentModelSelection(events as unknown as readonly SidechatLogEvent[])
+        const selected = events === undefined ? undefined : parentModelSelection(events as unknown as readonly SessionLogEvent[])
         return selected ?? conversationModelRoute(ctx, sessionId) ?? defaultModelRoute(ctx)
       } })(payload, signal)
     },
@@ -945,7 +958,7 @@ function buildApi(
           ? { diff: await git.diff(cwd, undefined, false, repoRoot), files: unstaged }
           : { diff: '', files: untracked }
       const prompt = buildCommitPrompt(language, focus.files.map(entry => entry.path), truncateDiff(focus.diff))
-      const message = await streamCommitMessage(ctx, route, prompt.system, prompt.user)
+      const message = await streamCommitMessage(ctx, route, sessionId, prompt.system, prompt.user)
       return { message, provider: route.provider, model: route.model }
     },
     // The route the NEXT suggestion would use (pinned → the conversation's own
@@ -1099,14 +1112,6 @@ function buildApi(
     },
     'archive.status': (payload) =>
       archiveTasks.status(requireString(payload, 'id'), requireString(payload, 'sessionId')),
-    // Side Chat: create a side-thread child seeded with the parent's full
-    // log up to now, deliver follow-ups (cold-resuming when the thread's
-    // agent is gone), abort a running thread, and release a thread's agent.
-    // Every operation runs through these routes because subagent-origin
-    // identities are fenced from the generic session RPCs (agent-lookup
-    // ownership), and the thread is created with a CUSTOM seed the stock
-    // fork APIs cannot express.
-    ...buildSidechatApi(ctx, assistantLive, resolved, sidechatSignal),
   }
 }
 
@@ -1470,41 +1475,39 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
   // closing the in-flight descriptor before the unlink is what keeps a
   // Windows temp file from becoming undeletable.
   ctx.effect(() => () => archiveTasks.dispose(), 'dsh-better-sidebar: archive task table')
-  const sidechatLifetime = new AbortController()
-  ctx.effect(() => () => { sidechatLifetime.abort() }, 'dsh-better-sidebar: sidechat admissions')
-  const api = buildApi(ctx, resolved, () => settingsFace, assistantLive, archiveTasks, sidechatLifetime.signal)
-  // Concurrent LARGE-prompt admissions. Only a prompt body that may carry
-  // encoded images is counted: the prompt's JSON metadata is capped at
-  // SIDECHAT_METADATA_BYTES, so a body past that threshold is the only one
-  // that can hold image bytes. Pure-text prompts never reach it — an earlier
-  // counter charged EVERY `sidechat.prompt` and rejected plain text with a
-  // bogus 503 "Too many image admissions".
-  //
-  // A slot is taken from the declared `content-length` before reading, or
-  // while streaming bytes for a chunked body. Exceeding the cap answers 413
-  // `too-large` — the repo's status for an over-cap body (see readJsonBody) —
-  // instead of a retryable 503.
-  const SIDECHAT_LARGE_PROMPT_ADMISSIONS = 2
-  let largePromptAdmissions = 0
-  const reserveLargePrompt = (): (() => void) => {
-    if (largePromptAdmissions >= SIDECHAT_LARGE_PROMPT_ADMISSIONS) {
-      throw new SidebarError('too-large', 'Too many image admissions; try again', 413)
-    }
-    largePromptAdmissions++
-    let released = false
-    return () => { if (!released) { released = true; largePromptAdmissions-- } }
-  }
+  const api = buildApi(ctx, resolved, () => settingsFace, assistantLive, archiveTasks)
+  // A clue operation whose target is a side conversation forks through the
+  // OFFICIAL plugin's host service (`ctx.sidechat`), then prompts the child
+  // through the session controller — the same two steps the official client
+  // takes when a user sends the first message in a side tab. The fork records
+  // the child on its source, so the hub and the Session panel list it.
   const deliverClueOperation = createClueSessionDelivery(ctx, async payload => {
-    const agents = ctx.get('agents') as { get(id: string): unknown } | undefined
-    if (agents?.get(payload.sessionId) === undefined) {
-      const controller = ctx.get('sessionController') as {
-        resolveAgent?(id: string): Promise<{ agent: unknown } | { error: unknown }>
-      } | undefined
-      if (controller?.resolveAgent === undefined) throw new ClueError('unsupported', 'the parent conversation cannot be resumed')
-      const restored = await controller.resolveAgent(payload.sessionId)
-      if ('error' in restored) throw restored.error
+    const sidechat = ctx.get('sidechat') as {
+      fork?(request: { sessionId: string }): Promise<{ sessionId: string }>
+    } | undefined
+    if (sidechat?.fork === undefined) {
+      throw new ClueError('unsupported', 'the official side conversation plugin is unavailable')
     }
-    return await api['sidechat.start']!(payload) as { childId: string }
+    const { sessionId: childId } = await sidechat.fork({ sessionId: payload.sessionId })
+    const controller = ctx.get('sessionController') as {
+      prompt?(request: {
+        requestId: string
+        sessionId: string
+        mode: 'queue'
+        content: readonly { type: 'text'; text: string }[]
+      }, signal: AbortSignal): Promise<{ accepted: boolean }>
+    } | undefined
+    if (controller?.prompt === undefined) throw new ClueError('unsupported', 'the side conversation cannot be resumed')
+    // The delivery layer already de-duplicated this operation by its own
+    // request id, so the child prompt only needs an identity the host accepts.
+    const receipt = await controller.prompt({
+      requestId: crypto.randomUUID(),
+      sessionId: childId,
+      mode: 'queue',
+      content: [{ type: 'text', text: payload.question }],
+    }, new AbortController().signal)
+    if (receipt.accepted !== true) throw new ClueError('failed', 'the side conversation did not accept the operation')
+    return { childId }
   })
   installClueActions(ctx, {
     clues: clueStack.clues,
@@ -1534,9 +1537,6 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
         writeError(res, new SidebarError('not-found', 'unknown sidebar API method', 404))
         return
       }
-      const imagePrompt = method === 'sidechat.prompt'
-      let releaseImagePrompt: (() => void) | undefined
-      const admitLargePrompt = (): void => { releaseImagePrompt ??= reserveLargePrompt() }
       // Clue methods are cancellable too: the dispatcher below is the one
       // route that serves them (no second route, no second fence).
       const clueService = ctx.get('betterSidebarClues') as import('./clues/service.ts').CluesService | undefined
@@ -1547,12 +1547,6 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
       const abort = (): void => { controller?.abort() }
       response?.once('close', abort)
       try {
-        // Browsers send content-length for a string-body fetch; refuse before
-        // reading when the declared size can already carry image bytes.
-        if (imagePrompt) {
-          const declared = Number(req.headers['content-length'])
-          if (Number.isFinite(declared) && declared > SIDECHAT_METADATA_BYTES) admitLargePrompt()
-        }
         // The ordinary JSON bound (1 MiB) is right for every control payload,
         // but an EDIT document carries the user's text: `clues.saveEdit` gets
         // the editable-size-derived bound so a 1–5 MiB source document can be
@@ -1562,14 +1556,9 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
         // method into a 16 MiB body sink (the dispatcher then answers 404).
         const payload = await readJsonBody(
           req,
-          imagePrompt
-            ? sidechatPromptBodyLimit(ctx)
-            : method === 'clues.saveEdit' && clueService?.hasApi(method) === true
-              ? MAX_CLUE_SAVE_BODY_BYTES
-              : undefined,
-          // A chunked (or lying-header) body is counted as soon as the bytes
-          // it delivered could hold an image.
-          imagePrompt ? total => { if (total > SIDECHAT_METADATA_BYTES) admitLargePrompt() } : undefined,
+          method === 'clues.saveEdit' && clueService?.hasApi(method) === true
+            ? MAX_CLUE_SAVE_BODY_BYTES
+            : undefined,
         )
         // Own properties only. The dispatch table is an object literal, so a
         // bare lookup resolved Object.prototype members as "methods":
@@ -1603,31 +1592,10 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
       } catch (error) {
         if (controller?.signal.aborted !== true) writeError(res, error)
       } finally {
-        releaseImagePrompt?.()
         response?.off('close', abort)
       }
     },
   }), 'dsh-better-sidebar: /sidebar/api routes')
-
-  ctx.effect(() => ctx.webServer.register({
-    auth: 'anonymous',
-    kind: 'exact',
-    path: '/sidebar/sidechat-image',
-    handler: async (req, res) => {
-      if (!fence(req)) { writeError(res, new SidebarError('forbidden', 'forbidden', 403)); return }
-      if (req.method !== 'GET') { writeError(res, new SidebarError('method-error', 'method not allowed', 405)); return }
-      try {
-        const params = new URL(req.url ?? '/', 'http://dsh.internal').searchParams
-        const childId = params.get('childId')
-        const messageId = params.get('messageId')
-        const index = params.get('blockIndex')
-        if (!childId || !messageId || index === null || !/^\d+$/.test(index)) throw new SidebarError('bad-request', 'childId, messageId and blockIndex are required')
-        const image = await readSidechatImage(ctx, childId, messageId, Number(index))
-        res.writeHead(200, { 'content-type': image.ref.mediaType, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' })
-        res.end(image.data)
-      } catch (error) { writeError(res, error) }
-    },
-  }), 'dsh-better-sidebar: sidechat image route')
 
   // ── Raw upload route ───────────────────────────────────────────────────
   // One request writes one file without JSON/base64 inflation. Folder uploads
@@ -1942,29 +1910,6 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
     },
   }), 'dsh-better-sidebar: file-tree watch WebSocket')
 
-  // ── Side-chat live push WebSocket ──────────────────────────────────────
-  // The side-chat transcript polls `sidechat.events`; this socket tells it
-  // WHEN to pull instead, so a streaming answer, a just-claimed message and a
-  // finished tool call appear immediately rather than on the next 2s tick.
-  // Frames carry only the stale thread id (never event bodies), so the
-  // transcript transport, its afterSeq deltas and its tail cap are unchanged.
-  const sidechatWss = new WebSocketServer({ noServer: true })
-  const sidechatPush = createSidechatPushHub(ctx)
-  ctx.effect(() => () => { sidechatPush.dispose() }, 'dsh-better-sidebar: side-chat push hub')
-  ctx.effect(() => ctx.webServer.registerUpgrade({
-    auth: 'anonymous',
-    path: '/sidebar/ws/sidechat',
-    handler: (req, socket, head) => {
-      if (!fence(req)) {
-        socket.destroy()
-        return
-      }
-      sidechatWss.handleUpgrade(req as unknown as IncomingMessage, socket as unknown as Duplex, head as Buffer, (ws) => {
-        sidechatPush.attach(ws)
-      })
-    },
-  }), 'dsh-better-sidebar: side-chat push WebSocket')
-
   ctx.effect(() => () => {
     openToolsDisposers?.()
     agentOpenRegistry.dispose()
@@ -1976,7 +1921,7 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
     // The sockets' own `close` handlers stay the ones releasing those
     // resources (they are idempotent, and a socket already closing ignores a
     // second close).
-    for (const wss of [agentOpenWss, fsWatchWss, sidechatWss]) {
+    for (const wss of [agentOpenWss, fsWatchWss]) {
       for (const client of wss.clients) client.close()
       wss.close()
     }
