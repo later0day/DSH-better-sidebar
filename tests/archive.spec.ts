@@ -179,6 +179,7 @@ function mountHost(): { api: SidebarWebRoute; download: SidebarWebRoute } {
   const cleanups: Array<() => void | Promise<void>> = []
   const ctx = {
     connection: { admit: () => ({ peer: null }) },
+    waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
     webServer: {
       register: (route: SidebarWebRoute) => { routes.push(route); return () => {} },
       registerUpgrade: (route: SidebarWebUpgradeRoute) => { void route; return () => {} },

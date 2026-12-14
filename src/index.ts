@@ -276,6 +276,49 @@ async function sessionCwdOf(ctx: Context, sessionId: string, clientCwd?: string)
   return process.cwd()
 }
 
+/**
+ * Run the cross-plugin authorization gate before a Better Sidebar surface uses
+ * a Session cwd on this host. The inner sentinel makes a listener that forgets
+ * to call `next()` fail closed instead of silently allowing local access.
+ */
+async function authorizeWorkspaceAccess(ctx: Context, sessionId: string, cwd: string): Promise<void> {
+  try {
+    const workspaceRoot = ctx.sessions.get(sessionId)?.header.cwd
+    const allowed = await ctx.waterfall(
+      'dsh-better-sidebar/workspace-access',
+      {
+        sessionId,
+        cwd,
+        ...(workspaceRoot === undefined ? {} : { workspaceRoot }),
+      },
+      async () => true as const,
+    )
+    if (allowed !== true) throw new Error('workspace access was not authorized')
+  } catch (error) {
+    if (error instanceof SidebarError) throw error
+    throw new SidebarError(
+      'workspace-unavailable',
+      'Host-local workspace actions are unavailable for this Session',
+      409,
+      undefined,
+      error,
+    )
+  }
+}
+
+/** Resolve and authorize the cwd before active-worktree probing or local I/O. */
+async function workspaceCwdOf(
+  ctx: Context,
+  sessionId: string,
+  clientCwd?: string,
+): Promise<string> {
+  const base = await sessionCwdOf(ctx, sessionId, clientCwd)
+  await authorizeWorkspaceAccess(ctx, sessionId, base)
+  const cwd = await activeWorktreeRootOf(ctx, sessionId, base)
+  if (cwd !== base) await authorizeWorkspaceAccess(ctx, sessionId, cwd)
+  return cwd
+}
+
 /** Optional repository selected by the Git panel when cwd is a container. */
 function selectedRepoOf(payload: unknown): string | undefined {
   const record = payload as { repoRoot?: unknown }
@@ -572,10 +615,13 @@ function buildApi(
     const key = `${sessionId}\u0000${clientCwd ?? ''}`
     const pending = cwdInFlight.get(key)
     if (pending !== undefined) return pending
-    const resolved = (async (): Promise<{ sessionId: string; cwd: string }> => ({
-      sessionId,
-      cwd: await activeWorktreeRootOf(ctx, sessionId, await sessionCwdOf(ctx, sessionId, clientCwd)),
-    }))()
+    const resolved = (async (): Promise<{ sessionId: string; cwd: string }> => {
+      const cwd = await workspaceCwdOf(ctx, sessionId, clientCwd)
+      return {
+        sessionId,
+        cwd,
+      }
+    })()
     cwdInFlight.set(key, resolved)
     try {
       return await resolved
@@ -1082,7 +1128,8 @@ function buildApi(
     // client is a browser renderer where raw scheme navigation is
     // unreliable, so the launch always goes through the host — the same
     // fence as every other route, argv-only (no shell interpolation).
-    'open.external': (payload) => {
+    'open.external': async (payload) => {
+      await cwdOf(payload)
       const record = payload as { action?: unknown } | null
       const action = record?.action
       if (action === 'reveal') return launchExternal('reveal', requireString(payload, 'path'))
@@ -1402,7 +1449,7 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
           openToolsDisposers = registerOpenTool(
             ctx,
             agentOpenRegistry,
-            (sessionId) => sessionCwdOf(ctx, sessionId),
+            (sessionId) => workspaceCwdOf(ctx, sessionId),
             prefsOf,
           )
         }
@@ -1624,7 +1671,7 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
         if (sessionId === null || dir === null || relativePath === null || relativePath.trim() === '') {
           throw new SidebarError('bad-request', 'sessionId, dir, and relativePath are required')
         }
-        const cwd = await activeWorktreeRootOf(ctx, sessionId, await sessionCwdOf(ctx, sessionId, url.searchParams.get('cwd') ?? undefined))
+        const cwd = await workspaceCwdOf(ctx, sessionId, url.searchParams.get('cwd') ?? undefined)
         const { path, size } = await writeWorkspaceUpload({
           cwd,
           dir,
@@ -1662,7 +1709,7 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
         if (sessionId === null || path === null || path === '') {
           throw new SidebarError('bad-request', 'sessionId and path are required')
         }
-        const cwd = await activeWorktreeRootOf(ctx, sessionId, await sessionCwdOf(ctx, sessionId, url.searchParams.get('cwd') ?? undefined))
+        const cwd = await workspaceCwdOf(ctx, sessionId, url.searchParams.get('cwd') ?? undefined)
         // Optimistic concurrency: the client sends the mtime its draft was
         // based on. Absent = no gate (a brand-new file has no baseline).
         const raw = url.searchParams.get('expectedMtimeMs')
@@ -1742,7 +1789,7 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
         const sessionId = url.searchParams.get('sessionId')
         const raw = url.searchParams.get('path')
         if (sessionId === null || raw === null) throw new SidebarError('bad-request', 'sessionId and path are required')
-        const cwd = await activeWorktreeRootOf(ctx, sessionId, await sessionCwdOf(ctx, sessionId, url.searchParams.get('cwd') ?? undefined))
+        const cwd = await workspaceCwdOf(ctx, sessionId, url.searchParams.get('cwd') ?? undefined)
         // Resolution is the shared contract's alone: relative joins the
         // session cwd, absolute stays, `~` expands against the home (#713),
         // remote-mirror namespaces project. Pre-joining here would paste a
@@ -1842,7 +1889,7 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
         // back to the process cwd and is normally refused by the workspace
         // real-path guard, with the same semantics as the media route's
         // fallback.
-        const cwd = await activeWorktreeRootOf(ctx, sessionId, await sessionCwdOf(ctx, sessionId))
+        const cwd = await workspaceCwdOf(ctx, sessionId)
         const absolute = resolveTarget(cwd, path)
         const info = await statFileForRoute(absolute)
         if (!info.isFile()) {
@@ -2001,7 +2048,7 @@ async function handleFsWatchFrame(
   const path = typeof frame.path === 'string' ? frame.path : undefined
   if (path === undefined || path === '') return
   try {
-    const cwd = await activeWorktreeRootOf(ctx, sessionId, await sessionCwdOf(ctx, sessionId))
+    const cwd = await workspaceCwdOf(ctx, sessionId)
     const dir = resolveTarget(cwd, path)
     if (frame.op === 'unwatch') {
       watchers.remove(dir)

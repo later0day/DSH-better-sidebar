@@ -62,6 +62,7 @@ const canCreateSymlink = (() => {
 
 interface FakeContext {
   connection: { admit: () => ({ peer: null }) }
+  waterfall: (event: string, request: unknown, next: () => Promise<unknown>) => Promise<unknown>
   webServer: {
     register: (route: SidebarWebRoute) => () => void
     registerUpgrade: (route: SidebarWebUpgradeRoute) => () => void
@@ -117,6 +118,7 @@ describe('host plugin smoke', () => {
     const effects: Array<() => void | (() => void)> = []
     const ctx: FakeContext = {
       connection: { admit: () => ({ peer: null }) },
+      waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
       webServer: {
         register: (route) => { routes.push(route); return () => {} },
         registerUpgrade: (route) => { upgrades.push(route); return () => {} },
@@ -179,6 +181,7 @@ describe('host plugin smoke', () => {
     const effects: Array<() => void | (() => void)> = []
     const ctx: FakeContext = {
       connection: { admit: () => ({ peer: null }) },
+      waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
       webServer: {
         register: () => () => {},
         registerUpgrade: (route) => { upgrades.push(route); return () => {} },
@@ -232,6 +235,7 @@ describe('host plugin smoke', () => {
     const effects: Array<() => void | (() => void)> = []
     const ctx: FakeContext = {
       connection: { admit: () => ({ peer: null }) },
+      waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
       webServer: {
         register: (route) => { routes.push(route); return () => {} },
         registerUpgrade: () => () => {},
@@ -545,6 +549,7 @@ describe('session cwd resolution over the API route', () => {
     lastMountedRoutes = routes
     const ctx = {
       connection: { admit: () => ({ peer: null }) },
+      waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
       webServer: {
         register: (route: SidebarWebRoute) => { routes.push(route); return () => {} },
         registerUpgrade: (route: SidebarWebUpgradeRoute) => { void route; return () => {} },
@@ -1773,6 +1778,7 @@ const mountWithSettings = (settings?: unknown, home?: string): SidebarWebRoute =
   lastMountedRoutes = routes
   const ctx = {
     connection: { admit: () => ({ peer: null }) },
+    waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
     webServer: {
       register: (route: SidebarWebRoute) => { routes.push(route); return () => {} },
       registerUpgrade: (route: SidebarWebUpgradeRoute) => { void route; return () => {} },
@@ -1808,18 +1814,18 @@ const mountWithSettings = (settings?: unknown, home?: string): SidebarWebRoute =
 describe('open.external route', () => {
   it('rejects an unknown action with bad-request (before anything spawns)', async () => {
     const route = mountWithSettings()
-    const result = await invoke(route, 'open.external', { action: 'open-ish', path: '/tmp/a.txt' })
+    const result = await invoke(route, 'open.external', { sessionId: 'open-external', action: 'open-ish', path: '/tmp/a.txt' })
     expect(result).toMatchObject({ ok: false, error: { code: 'bad-request' } })
   })
 
   it('rejects http(s) URLs and relative reveal paths before spawning', async () => {
     const route = mountWithSettings()
-    const https = await invoke(route, 'open.external', { action: 'url', url: 'https://example.com' })
+    const https = await invoke(route, 'open.external', { sessionId: 'open-external', action: 'url', url: 'https://example.com' })
     expect(https).toMatchObject({ ok: false, error: { code: 'bad-request' } })
-    const relative = await invoke(route, 'open.external', { action: 'reveal', path: 'relative/path' })
+    const relative = await invoke(route, 'open.external', { sessionId: 'open-external', action: 'reveal', path: 'relative/path' })
     expect(relative).toMatchObject({ ok: false, error: { code: 'fs-error' } })
     // A missing field never reaches launchExternal either.
-    const empty = await invoke(route, 'open.external', { action: 'url' })
+    const empty = await invoke(route, 'open.external', { sessionId: 'open-external', action: 'url' })
     expect(empty).toMatchObject({ ok: false, error: { code: 'bad-request' } })
   })
 })
@@ -2022,6 +2028,7 @@ describe('agent sidebar-open tool gating', () => {
     }
     const ctx = {
       connection: { admit: () => ({ peer: null }) },
+      waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
       webServer: {
         register: (route: SidebarWebRoute) => { routes.push(route); return () => {} },
         registerUpgrade: (route: SidebarWebUpgradeRoute) => { void route; return () => {} },

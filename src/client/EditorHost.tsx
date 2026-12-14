@@ -442,11 +442,11 @@ export function EditorHost(props: {
     const target = openWithTargets.find(item => item.id === targetId)
     if (target === undefined) return Promise.resolve(false)
     if (target.kind === 'reveal') {
-      return accepted(api.openExternal({ action: 'reveal', path: absolute }))
+      return accepted(api.openExternal(scope, { action: 'reveal', path: absolute }))
     }
     const url = openWithUrl(target, absolute, openWithConfig)
     if (url === undefined) return Promise.resolve(false)
-    return accepted(api.openExternal({ action: 'url', url }))
+    return accepted(api.openExternal(scope, { action: 'url', url }))
   }
 
   /** Toggle one target's pinned state. The write is serialized (see

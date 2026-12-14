@@ -211,6 +211,7 @@ function mount(setup: {
     logger: { info: () => {}, warn: () => {} },
     profileContext: undefined,
     connection: { admit: () => ({ peer: null }) },
+    waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
     webServer: {
       register: (route: SidebarWebRoute) => { routes.push(route); return () => {} },
       registerUpgrade: (_route: SidebarWebUpgradeRoute) => () => {},

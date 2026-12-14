@@ -27,7 +27,7 @@ describe('api.openExternal', () => {
     vi.stubGlobal('fetch', fetchMock)
     const url = 'vscode://vscode-remote/ssh-remote+dev/home/u/f.ts'
 
-    await expect(api.openExternal({ action: 'url', url })).resolves.toEqual({ started: true })
+    await expect(api.openExternal({ sessionId: 's1', cwd: '/workspace' }, { action: 'url', url })).resolves.toEqual({ started: true })
     expect(assign).toHaveBeenCalledOnce()
     expect(assign).toHaveBeenCalledWith(url)
     expect(fetchMock).not.toHaveBeenCalled()
@@ -39,11 +39,11 @@ describe('api.openExternal', () => {
     vi.stubGlobal('window', { location: { assign } })
     vi.stubGlobal('fetch', fetchMock)
 
-    await api.openExternal({
+    await api.openExternal({ sessionId: 's1', cwd: '/workspace' }, {
       action: 'url',
       url: 'cursor://vscode-remote/ssh-remote+dev/home/u/f.ts',
     })
-    await api.openExternal({
+    await api.openExternal({ sessionId: 's1', cwd: '/workspace' }, {
       action: 'url',
       url: 'myfork://vscode-remote/ssh-remote+dev/home/u/f.ts',
     })
@@ -58,7 +58,7 @@ describe('api.openExternal', () => {
     vi.stubGlobal('window', { location: { assign } })
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(api.openExternal({
+    await expect(api.openExternal({ sessionId: 's1', cwd: '/workspace' }, {
       action: 'url',
       url: 'vscode://file//tmp/a.ts',
     })).resolves.toEqual({ started: true })
@@ -74,8 +74,8 @@ describe('api.openExternal', () => {
     vi.stubGlobal('window', { location: { assign } })
     vi.stubGlobal('fetch', fetchMock)
 
-    await api.openExternal({ action: 'reveal', path: '/tmp/a.ts' })
-    await api.openExternal({
+    await api.openExternal({ sessionId: 's1', cwd: '/workspace' }, { action: 'reveal', path: '/tmp/a.ts' })
+    await api.openExternal({ sessionId: 's1', cwd: '/workspace' }, {
       action: 'url',
       url: 'https://vscode-remote/ssh-remote+dev/home/u/f.ts',
     })
@@ -90,7 +90,7 @@ describe('api.openExternal', () => {
     vi.stubGlobal('window', { location: { assign: vi.fn(() => { throw error }) } })
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(api.openExternal({
+    await expect(api.openExternal({ sessionId: 's1', cwd: '/workspace' }, {
       action: 'url',
       url: 'vscode://vscode-remote/ssh-remote+dev/home/u/f.ts',
     })).rejects.toBe(error)

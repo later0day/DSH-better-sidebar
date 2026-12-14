@@ -10,6 +10,7 @@ function mountApi(cwd: string): SidebarWebRoute {
   const routes: SidebarWebRoute[] = []
   const ctx = {
     connection: { admit: () => ({ peer: null }) },
+    waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
     webRuntime: { trustedHosts: [] },
     webServer: {
       register: (route: SidebarWebRoute) => { routes.push(route); return () => {} },

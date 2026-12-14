@@ -27,6 +27,7 @@ function mount(initialRejection: 401 | 403 | undefined = undefined, activateProv
   const injections: Array<{ deps: readonly string[]; activate: (ctx: unknown) => void }> = []
   apply({
     connection,
+    waterfall: (_event: string, _request: unknown, next: () => Promise<unknown>) => next(),
     webServer: {
       register: (route: SidebarWebRoute) => { routes.push(route); return () => {} },
       registerUpgrade: (route: SidebarWebUpgradeRoute) => { upgrades.push(route); return () => {} },

@@ -24,6 +24,7 @@ export type SidebarErrorCode =
   | 'method-error'
   | 'too-large'
   | 'unavailable'
+  | 'workspace-unavailable'
   | 'fs-error'
   | 'fs-directory'
   | 'fs-conflict'

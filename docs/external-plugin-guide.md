@@ -1347,7 +1347,18 @@ interface SettingsDescriptor {
 >
 > 这是一次**权限放开**：插件侧边栏的 fs 路由现在能读写**宿主用户能访问的任意路径**，只受 OS 权限约束。也就是说，一个能访问到本插件 `/sidebar/*` 路由的同源页面/脚本（**包括你写的第三方消费插件**）可以借这些路由读取、改写、删除该用户权限内的任何文件——例如 `~/.ssh/`、`~/.dsh/`、其他项目的源码。
 >
-> 缓解手段只有两块，别指望有第三块：① 每条 HTTP/WS 路由都过宿主的**浏览器信任与认证栅栏**（`ctx.connection.requestRejection(req)`，见 §6），所以前提是攻击面已有宿主认可的来源与认证；② 宿主用户的 OS 权限本身的边界。**不要**再把「工作区围栏」当成安全边界来设计你的插件——它已经不在了。
+> 基础边界仍是两块：① 每条 HTTP/WS 路由都过宿主的**浏览器信任与认证栅栏**（`ctx.connection.requestRejection(req)`，见 §6），所以前提是攻击面已有宿主认可的来源与认证；② 宿主用户的 OS 权限本身的边界。**不要**把「工作区围栏」当成安全边界——它已经不在了。
+>
+> DSH 0.3 适配版另提供一个**跨插件拒绝钩子**，供远程/虚拟工作区所有者阻止本插件落到宿主本地文件系统：host 插件用全局 Cordis listener 监听 `dsh-better-sidebar/workspace-access`，确认 `{ sessionId, cwd, workspaceRoot? }` 属于自己的虚拟工作区后直接 reject；允许时必须 `return next()`。本插件会在活动 worktree 探测以及文件、Git、归档、目录监听、媒体/HTML 预览、上传、保存、`sidebar_open` 和外部打开之前调用该 waterfall；listener 不调用 `next()` 也会 fail closed，并统一返回 `workspace-unavailable`。没有 listener 时行为与过去相同。这个钩子是**工作区类型分流**，不是重新加入路径包含检查。
+>
+> ```ts
+> ctx.on('dsh-better-sidebar/workspace-access', async (request, next) => {
+>   if (ownsVirtualWorkspace(request.workspaceRoot) || ownsVirtualWorkspace(request.cwd)) {
+>     throw new Error('Host-local workspace actions are unavailable')
+>   }
+>   return next()
+> }, { global: true })
+> ```
 
 历史背景（`< v0.23.0`）：旧的实现用 realpath 解析后比对工作区前缀，越界回 403，并有一个 `workspaceFence` 开关（默认开）可临时关闭；开启时编辑器/文件树错误面会显示原因 + 一键关闭按钮（`FenceErrorNotice`）。用户要求删除该检查，上述代码路径随之删除（`src/path-security.ts` 现在是纯词法解析）。旧 profile 里遗留的 `workspaceFence` 键只是**未知键**——schemastery 的 object schema 对未知键是容忍的，既不报错也不再有任何效果。
 

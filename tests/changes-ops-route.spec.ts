@@ -1,4 +1,5 @@
 import { Context as CordisContext } from '@deepseek-ai/cordis'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { describe, expect, it } from 'vitest'
@@ -9,6 +10,7 @@ import type { Context } from '../src/context-types.ts'
 describe('changes.ops waiting form', () => {
   it('parks an empty window and answers a real seq-0 event promptly', async () => {
     const runtime = new CordisContext()
+    new MemorySessionDataService(runtime)
     const fiber = await runtime.plugin(SessionStore)
     const session = enterEmptySession(runtime)
     const changesOps = createChangesOpsApi(runtime as Context)
@@ -54,6 +56,7 @@ describe('changes.ops waiting form', () => {
 
   it('ends the empty-window wait when the client disconnects', async () => {
     const runtime = new CordisContext()
+    new MemorySessionDataService(runtime)
     const fiber = await runtime.plugin(SessionStore)
     const session = enterEmptySession(runtime)
     const changesOps = createChangesOpsApi(runtime as Context)

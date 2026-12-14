@@ -8,6 +8,8 @@
  * entry point on the new public pieces instead of faking a session object.
  */
 import { randomUUID } from 'node:crypto'
+import { Context } from '@deepseek-ai/cordis'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import {
   buildSessionHeader,
   checkSessionLog,
@@ -20,10 +22,12 @@ import {
   type SessionSeedEventState,
   type SessionStore as SessionStoreInterface,
 } from '@deepseek-ai/dsh-session'
-import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import { ArraySessionData, type SessionDataService } from '@deepseek-ai/dsh-session-data'
 import { Session } from '@deepseek-ai/dsh-session-store'
 
 export { Session }
+
+const detachedSessionData = new MemorySessionDataService(new Context())
 
 /**
  * Build one validated, detached session over a seed, exactly like the retired
@@ -57,7 +61,7 @@ export function createSession(
   const inherited = inheritedEventCount
     ?? SessionLogOffset(meta?.isSeeded === true ? seed?.length ?? 0 : 0)
   const log = checkSessionLog(id, header, seed, inherited, 'snapshot')
-  return Session.fromData(new ArraySessionData(log), { mode: 'create' })
+  return Session.fromData(new ArraySessionData(log, detachedSessionData), { mode: 'create' })
 }
 
 /**
@@ -72,7 +76,7 @@ export function restoreSession(
   mode: SessionSeedEventState,
 ): Session {
   const log = checkSessionLog(id, header, events, inheritedEventCount, mode)
-  return Session.fromData(new ArraySessionData(log), { mode: 'restore' })
+  return Session.fromData(new ArraySessionData(log, detachedSessionData), { mode: 'restore' })
 }
 
 /** The slice of the store service that constructs, enters and announces one session. */
@@ -88,9 +92,9 @@ interface PreparedStore {
  * `prepare` + `enter` + `announce`, so a route that reads `ctx.sessions.get`
  * needs all three.
  */
-export function enterEmptySession(runtime: { sessions: SessionStoreInterface }, id: SessionId = randomUUID() as SessionId): Session {
+export function enterEmptySession(runtime: { sessions: SessionStoreInterface; sessionData: SessionDataService }, id: SessionId = randomUUID() as SessionId): Session {
   const header = buildSessionHeader(id)
-  const data = new ArraySessionData(checkSessionLog(id, header, undefined, SessionLogOffset(0), 'detached'))
+  const data = new ArraySessionData(checkSessionLog(id, header, undefined, SessionLogOffset(0), 'detached'), runtime.sessionData)
   const store = runtime.sessions as unknown as PreparedStore
   const session = store.prepare(data, { mode: 'create' })
   store.enter(session)

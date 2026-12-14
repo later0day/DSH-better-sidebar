@@ -1220,7 +1220,10 @@ describe('EditorHost native-tab context-menu actions', { timeout: 120_000 }, () 
         await Promise.resolve()
       })
       // The launch really happened through the host route…
-      expect(api.openExternal).toHaveBeenCalledWith({ action: 'url', url: 'vscode://file//tmp/a.ts' })
+      expect(api.openExternal).toHaveBeenCalledWith(
+        { sessionId, cwd: '/tmp' },
+        { action: 'url', url: 'vscode://file//tmp/a.ts' },
+      )
       // …its failure is logged for diagnosis AND rendered where the user looks.
       expect(logged).toHaveBeenCalled()
       expect(container.querySelector('[role="alert"]')?.textContent).toContain('Could not open: /tmp/a.ts')

@@ -1027,13 +1027,38 @@ export interface SidebarContextShape {
 export type Context = CordisContext & SidebarContextShape
 
 /**
- * Consumer-facing augmentation (deliberately the only one kept): a plugin
- * that imports `Context` from `@deepseek-ai/cordis` and does
- * `import type {} from 'dsh-better-sidebar'` sees `ctx.betterSidebar`
- * without importing this package's own Context type.
+ * One host-local workspace operation about to use the resolved Session cwd.
+ * Listeners call `next()` to allow it or reject to deny it before Files, Git,
+ * archive, watch, or external-open code reaches the local host.
+ */
+export interface SidebarWorkspaceAccessRequest {
+  readonly sessionId: string
+  /** Effective cwd the local surface would use. */
+  readonly cwd: string
+  /** Immutable original Session cwd when the Session is live. */
+  readonly workspaceRoot?: string
+}
+
+/**
+ * Consumer-facing augmentations. A plugin importing Cordis plus this package
+ * sees both the client service and the host workspace-access event contract.
  */
 declare module '@deepseek-ai/cordis' {
   interface Context {
     betterSidebar: BetterSidebarService
+  }
+
+  interface Events {
+    /**
+     * Authorize Better Sidebar's host-local workspace surfaces.
+     * A listener that allows access must call `next()`; rejecting or returning
+     * without it fails the request. The event is an authorization gate, not a
+     * path-rewrite hook.
+     * @mode waterfall
+     */
+    'dsh-better-sidebar/workspace-access'(
+      request: SidebarWorkspaceAccessRequest,
+      next: () => Promise<true>,
+    ): Promise<true>
   }
 }

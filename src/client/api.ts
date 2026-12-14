@@ -413,9 +413,9 @@ function shouldOpenExternalOnClient(payload: OpenExternalPayload): payload is { 
  * its registered vscode:// / cursor:// handler can launch. Everything else
  * keeps using the DSH host route.
  */
-function openExternal(payload: OpenExternalPayload): Promise<OpenExternalResult> {
+function openExternal(scope: SessionScope, payload: OpenExternalPayload): Promise<OpenExternalResult> {
   if (!shouldOpenExternalOnClient(payload)) {
-    return call<OpenExternalResult>('open.external', payload)
+    return call<OpenExternalResult>('open.external', scopePayload(scope, payload))
   }
   try {
     window.location.assign(payload.url)

@@ -27,6 +27,7 @@ import { removeTree } from './temp-tree.ts'
 
 interface FakeContext {
   connection: { admit: () => ({ peer: null }) }
+  waterfall: (event: string, request: unknown, next: () => Promise<unknown>) => Promise<unknown>
   webServer: {
     register: (route: SidebarWebRoute) => () => void
     registerUpgrade: () => () => void
@@ -57,6 +58,7 @@ function mountApi(workspace: string): SidebarWebRoute {
   const routes: SidebarWebRoute[] = []
   const ctx: FakeContext = {
     connection: { admit: () => ({ peer: null }) },
+    waterfall: (_event, _request, next) => next(),
     webServer: { register: (route) => { routes.push(route); return () => {} }, registerUpgrade: () => () => {} },
     sessions: { get: () => ({ header: { cwd: workspace } }) },
     tools: { register: () => () => {} },
