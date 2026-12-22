@@ -1,3 +1,4 @@
+import type { TabDescriptor } from '../service.ts'
 /**
  * The built-in "Clues" tab (S9): the entry point of the clue collection.
  *
@@ -7,11 +8,10 @@
  * a second copy of the page would only duplicate the same queries.
  */
 import { IconFullscreenOutlineRegular, IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { CLUE_WINDOW_SURFACE_DEFAULT, CLUE_WINDOW_SURFACE_SETTING } from '../../prefs-shared.ts'
-import { t } from '../locales.ts'
-import { CluesTab } from '../clues/tab/CluesTab.tsx'
+import { CLUE_WINDOW_SURFACE_DEFAULT, CLUE_WINDOW_SURFACE_SETTING } from '../../shared/prefs-shared.ts'
+import { CluesTab } from '../clues/tab/clues-tab.tsx'
+import { t } from '../locales/index.ts'
 import { cluesTabIcon } from './tab-icons.tsx'
-import type { TabDescriptor } from '../service.ts'
 
 /** The clue tab descriptor (aggregated by `registerBuiltins`). */
 export const cluesTab: TabDescriptor = {
@@ -23,24 +23,26 @@ export const cluesTab: TabDescriptor = {
   order: 17,
   single: true,
   settings: {
-    pluginToggles: [{
-      key: CLUE_WINDOW_SURFACE_SETTING,
-      type: 'select',
-      title: () => t('clueWindowSurfaceTitle'),
-      desc: () => t('clueWindowSurfaceDesc'),
-      options: [
-        {
-          value: CLUE_WINDOW_SURFACE_DEFAULT,
-          icon: (size: number) => <IconPanelLeftOutlineRegular size={size} />,
-          title: () => t('clueWindowSurfaceSidebar'),
-        },
-        {
-          value: 'floating',
-          icon: (size: number) => <IconFullscreenOutlineRegular size={size} />,
-          title: () => t('clueWindowSurfaceFloating'),
-        },
-      ],
-    }],
+    pluginToggles: [
+      {
+        key: CLUE_WINDOW_SURFACE_SETTING,
+        type: 'select',
+        title: () => t('clueWindowSurfaceTitle'),
+        desc: () => t('clueWindowSurfaceDesc'),
+        options: [
+          {
+            value: CLUE_WINDOW_SURFACE_DEFAULT,
+            icon: (size: number) => <IconPanelLeftOutlineRegular size={size} />,
+            title: () => t('clueWindowSurfaceSidebar'),
+          },
+          {
+            value: 'floating',
+            icon: (size: number) => <IconFullscreenOutlineRegular size={size} />,
+            title: () => t('clueWindowSurfaceFloating'),
+          },
+        ],
+      },
+    ],
   },
   component: ({ ctx, store, scope, visible }) => (
     <CluesTab ctx={ctx} store={store} scope={scope} visible={visible} />

@@ -10,10 +10,29 @@
 - 认证走 npm **Trusted Publishing（OIDC）**，不配 `NPM_TOKEN`，provenance 随包上传。
 - 只验证不发版：`gh workflow run release.yml --ref main -f dry_run=true`。
 
+<a id="pending"></a>
+## 日常贡献如何记录变更
+
+每项用户可见变更新增一个 `CHANGELOG.unpublish/<标识>.md`，目录不存在时先创建。标识可用 PR 号、已有提交的短哈希或简短英文描述，仅用小写字母、数字和分隔用的短横线。例如 `CHANGELOG.unpublish/task-tree-spacing.md`。同步已有 PR 时，把自己在两份日志顶部的条目移入同一个文件，保留上游历史。
+
+```md
+## zh
+
+- 任务树的标题和状态之间增加了间距。
+  - 可选的补充说明使用缩进。
+
+## en
+
+- Task titles and status lines now have more space between them.
+  - Indent optional details.
+```
+
+运行 `node scripts/changelog.mjs` 只做校验。CI 在现有测试中执行相同检查。每种语言写一个列表项，续行缩进，链接按根目录下汇总后的文件位置填写。名称不合法、缺少语言、内容完全重复或在旧日志中新增未发布段都会导致检查失败。
+
 ## 2. 什么时候可以发
 
 - `dev` 三条 lane 全绿：`ci`（typecheck / lint / test / build / consumer-types）、`ci-windows`、`plugin-mount`。
-- `CHANGELOG.md` 的 `### 未发布` 段就是这次 Release note 的素材；影响用户的变化都必须已经写进去。
+- 检查 `CHANGELOG.unpublish/` 是否收齐本次变更，汇总后的中文版本段是 Release note 的素材。
 - 动过承载面（客户端渲染 / tab / 原生侧栏 / 编辑器 / 路由）的批次，合入前必须真跑过 `pnpm test:mount`——只在本地跑 vitest 不够，v0.30.0 就吃过这个亏。
 
 ## 3. 标准流程
@@ -22,10 +41,14 @@
 
 ```sh
 git checkout dev && git pull --ff-only
-# 改版本号与文档（见 §4 清单）
+# 先更新 package.json 版本号和 §4 所列其他文件
+node scripts/changelog.mjs --release
+git diff -- CHANGELOG.md CHANGELOG_EN.md CHANGELOG.unpublish/
 git add -A && git commit -m "chore(release): prepare vX.Y.Z"
 git push origin dev
 ```
+
+汇总命令按文件名升序将双语条目分别插入两份日志的首个版本之前，使用 package.json 的版本号。写完两份日志后移除已汇总的文件。请在干净工作区执行，检查生成内容并将删除与新增一同提交。版本已存在或没有待发布条目时命令会停止。
 
 提交信息里逐条列出改了什么（版本号、CHANGELOG、README 安装命令、指南版本行），与历史一致。
 
@@ -38,15 +61,19 @@ PATH=/tmp/dsh-pnpm:$PATH pnpm test          # 全量；fs-watch 满载 flake 隔
 
 发版前**不再**重跑 mount lane——它属于批次门禁；若本批没跑过，现在补跑。
 
-### 步骤 3 · 合入 `main`
+### 步骤 3 · 合入 `main`（走 PR）
+
+`main` 受保护（禁止直接 `git push origin main`），发版同样通过 PR 合入：
 
 ```sh
+gh pr create --base main --head dev \
+  --title "release: vX.Y.Z (<一句话摘要>)" \
+  --body "Release vX.Y.Z from dev."
+gh pr merge --merge          # 保留 release merge 提交（作者可直接合并）
 git checkout main && git pull --ff-only
-git merge --no-ff dev -m "release: merge dev for vX.Y.Z (<一句话摘要>)"
-git push origin main
 ```
 
-**先 fetch**：`main` 上可能有网页端直接提交的 README 改动，落后者会 non-fast-forward。
+**注意**：若 `main` 上有网页端直接提交的文档改动，先在 `dev` 侧同步合并后再开 PR。
 
 ### 步骤 4 · 打 tag
 
@@ -83,14 +110,13 @@ npm 元数据传播有延迟（实测 v0.30.0 约 8 分钟才可见），期间�
 
 | 文件 | 改什么 | 守护 |
 | --- | --- | --- |
-| `package.json` | `version` | — |
-| `dsh.plugin.json` | `version` | `tests/plugin-meta.spec.ts` |
-| `src/client/service.ts` | `SIDEBAR_SERVICE_VERSION` | `tests/service.spec.ts`（与 package.json 锁步） |
-| `CHANGELOG.md` | `### 未发布` → `### vX.Y.Z` | `tests/changelog-integrity.spec.ts` |
-| `CHANGELOG_EN.md` | `### Unreleased` → `### vX.Y.Z` | 同上 |
+| `package.json` | `version` | `tests/contracts/plugin-meta.spec.ts` |
+| `src/client/service.ts` | `SIDEBAR_SERVICE_VERSION` | `tests/core/service.spec.ts`（与 package.json 锁步） |
+| `CHANGELOG.md` | 由汇总命令生成 `### vX.Y.Z` | `tests/contracts/changelog-integrity.spec.ts` |
+| `CHANGELOG_EN.md` | 由汇总命令生成 `### vX.Y.Z` | 同上 |
 | `README.md` / `README_ZH.md` | 安装命令 `@X.Y.Z`、`install.sh X.Y.Z` / `-Version X.Y.Z`、版本对照表、Recent Updates 顶部一块（保留最近三条） | — |
 | `docs/external-plugin-guide.md` | 「当前版本」行 | — |
-| `docs/dsh-version-adaptation.md` / `AGENTS.md` | **仅当支持线变化**（抬基线 / 新增 peer） | `tests/market-manifest.spec.ts` / `tests/dsh-baseline.spec.ts` |
+| `docs/dsh-version-adaptation.md` / `AGENTS.md` | **仅当支持线变化**（抬基线 / 新增 peer） | `tests/contracts/market-manifest.spec.ts` / `tests/contracts/dsh-baseline.spec.ts` |
 | `.github/workflows/ci.yml`、`scripts/e2e-common.sh`、`scripts/install.sh`、`scripts/install.ps1` | **仅当抬基線**，见 [dsh-version-adaptation.md](dsh-version-adaptation.md) | 同上 |
 
 ## 5. Release note 格式

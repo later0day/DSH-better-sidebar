@@ -1,13 +1,14 @@
-/** One source's existing install/authorization page, shared by browse and settings. */
-import { createElement } from 'react'
 import type { ClueSourceDescriptor, ClueSourceDisplayDescriptor } from '../../../clues/types.ts'
+import type { ClueWindowSurface } from '../../shell/prefs.ts'
 import type { BetterSidebarWindowsClientFace, WindowHandle } from '../../windows/types.ts'
 import type { ClueRuntimeApi } from '../runtime-api.ts'
+/** One source's existing install/authorization page, shared by browse and settings. */
+import { createElement } from 'react'
+import { t } from '../../locales/index.ts'
+import { preferredClueWindowSurface } from '../../shell/prefs.ts'
 import { SourceConfigPage } from '../settings/config.tsx'
 import { cluePermissionPreferences } from '../settings/permission-preferences.ts'
 import { sourceDisplayName } from '../settings/sources.tsx'
-import { preferredClueWindowSurface, type ClueWindowSurface } from '../../prefs.ts'
-import { t } from '../../locales.ts'
 
 export function openClueSourceConfigWindow(options: {
   windows: BetterSidebarWindowsClientFace
@@ -16,7 +17,7 @@ export function openClueSourceConfigWindow(options: {
   runtime?: ClueRuntimeApi
   initialAction?: 'install'
   surface?: ClueWindowSurface
-  onClose?(): void
+  onClose?: () => void
 }): WindowHandle {
   const { source } = options
   const name = sourceDisplayName(source, options.display)
@@ -31,10 +32,18 @@ export function openClueSourceConfigWindow(options: {
       sourceName: name,
       dependencyIds: source.dependencyIds ?? [],
       permissionPreferences: cluePermissionPreferences,
-      ...(source.connectionId === undefined ? {} : { connectionId: source.connectionId }),
-      ...(options.runtime === undefined ? {} : { runtime: options.runtime }),
-      ...(options.initialAction === undefined ? {} : { initialAction: options.initialAction }),
+      ...(source.connectionId === undefined
+        ? {}
+        : { connectionId: source.connectionId }),
+      ...(options.runtime === undefined
+        ? {}
+        : { runtime: options.runtime }),
+      ...(options.initialAction === undefined
+        ? {}
+        : { initialAction: options.initialAction }),
     }),
-    ...(options.onClose === undefined ? {} : { onClose: options.onClose }),
+    ...(options.onClose === undefined
+      ? {}
+      : { onClose: options.onClose }),
   })
 }

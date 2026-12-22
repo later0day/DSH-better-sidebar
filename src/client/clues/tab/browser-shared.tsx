@@ -1,3 +1,11 @@
+import type { ReactNode } from 'react'
+import type {
+  ClueCandidate,
+  ClueSourceDescriptor,
+  ClueSourceDisplayDescriptor,
+  JsonValue,
+} from '../../../clues/types.ts'
+import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 /**
  * Shared building blocks of the clue browser and the pack add-member page (S9).
  *
@@ -8,18 +16,10 @@
  * same thing inside the pack window.
  */
 import { useId } from 'react'
-import type { ReactNode } from 'react'
-import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { VscReferences } from 'react-icons/vsc'
-import type {
-  ClueCandidate,
-  ClueSourceDescriptor,
-  ClueSourceDisplayDescriptor,
-  JsonValue,
-} from '../../../clues/types.ts'
-import { BUILTIN_SOURCE_IDS } from '../../../clues/types.ts'
 import { parseGithubRepoRef } from '../../../clues/sources/github/url.ts'
-import { t } from '../../locales.ts'
+import { BUILTIN_SOURCE_IDS } from '../../../clues/types.ts'
+import { t } from '../../locales/index.ts'
 import { Field, SourceSwitcher, TextInput } from '../../ui/index.ts'
 import css from './clues-tab.module.css'
 
@@ -27,7 +27,6 @@ import css from './clues-tab.module.css'
 export function candidateKey(candidate: ClueCandidate): string {
   return `${candidate.sourceId}\u0000${candidate.typeId}\u0000${JSON.stringify(candidate.locator)}`
 }
-
 
 /** Render one source glyph (a factory receives the standard 16px). */
 export function sourceIcon(
@@ -37,8 +36,10 @@ export function sourceIcon(
 ): ReactNode {
   const display = displays.find(candidate => candidate.sourceId === sourceId)
   const icon = display?.icon
-  if (typeof icon === 'function') return icon(size)
-  if (icon !== undefined) return icon
+  if (typeof icon === 'function')
+    return icon(size)
+  if (icon !== undefined)
+    return icon
   return sourceId === BUILTIN_SOURCE_IDS.files
     ? <FileTypeIcon kind="folder" size={size} />
     : <VscReferences size={size} />
@@ -50,23 +51,31 @@ export function resourceIcon(
   displays: readonly ClueSourceDisplayDescriptor[],
   size = 16,
 ): ReactNode {
-  if (displays.some(display => display.sourceId === candidate.sourceId && display.icon !== undefined)) return sourceIcon(candidate.sourceId, displays, size)
-  if (folderScopeOf(candidate) !== undefined) return <FileTypeIcon kind="folder" size={size} />
+  if (displays.some(display => display.sourceId === candidate.sourceId && display.icon !== undefined))
+    return sourceIcon(candidate.sourceId, displays, size)
+  if (folderScopeOf(candidate) !== undefined)
+    return <FileTypeIcon kind="folder" size={size} />
   if (candidate.sourceId !== BUILTIN_SOURCE_IDS.files) {
     return sourceIcon(candidate.sourceId, displays, size)
   }
-  if (candidate.typeId === 'builtin.files.directory') return <FileTypeIcon kind="folder" size={size} />
-  const path = typeof candidate.locator.path === 'string' ? candidate.locator.path : candidate.title
+  if (candidate.typeId === 'builtin.files.directory')
+    return <FileTypeIcon kind="folder" size={size} />
+  const path = typeof candidate.locator.path === 'string'
+    ? candidate.locator.path
+    : candidate.title
   return <FileTypeIcon path={path} size={size} />
 }
 
-
 /** Folder/scope rows navigate one level; they are never unreadable documents. */
 export function folderScopeOf(candidate: Pick<ClueCandidate, 'sourceId' | 'typeId' | 'locator'>): JsonValue | undefined {
-  if (candidate.sourceId === BUILTIN_SOURCE_IDS.files && candidate.typeId === 'builtin.files.directory') return { locator: candidate.locator }
-  if (candidate.sourceId !== BUILTIN_SOURCE_IDS.feishuDocs) return undefined
-  if (candidate.locator.kind === 'drive-folder' && typeof candidate.locator.folderToken === 'string') return { kind: 'drive', folderToken: candidate.locator.folderToken }
-  if (candidate.locator.kind === 'wiki-space' && typeof candidate.locator.spaceId === 'string') return { kind: 'wiki', spaceId: candidate.locator.spaceId }
+  if (candidate.sourceId === BUILTIN_SOURCE_IDS.files && candidate.typeId === 'builtin.files.directory')
+    return { locator: candidate.locator }
+  if (candidate.sourceId !== BUILTIN_SOURCE_IDS.feishuDocs)
+    return undefined
+  if (candidate.locator.kind === 'drive-folder' && typeof candidate.locator.folderToken === 'string')
+    return { kind: 'drive', folderToken: candidate.locator.folderToken }
+  if (candidate.locator.kind === 'wiki-space' && typeof candidate.locator.spaceId === 'string')
+    return { kind: 'wiki', spaceId: candidate.locator.spaceId }
   return undefined
 }
 
@@ -75,10 +84,10 @@ export function SourceNavigation(props: {
   readonly sources: readonly ClueSourceDescriptor[]
   readonly displays: readonly ClueSourceDisplayDescriptor[]
   readonly activeId: string
-  onChange(sourceId: string): void
+  onChange: (sourceId: string) => void
 }): ReactNode {
   const { sources, displays, activeId, onChange } = props
-  const items = sources.map(source => {
+  const items = sources.map((source) => {
     const label = source.sourceId === BUILTIN_SOURCE_IDS.files
       ? t('clueLocalFilesName')
       : displays.find(display => display.sourceId === source.sourceId)?.name ?? source.name
@@ -93,7 +102,6 @@ export function SourceNavigation(props: {
   )
 }
 
-
 /** Whether this source needs an explicitly chosen range before listing. */
 function scopeRequired(sourceId: string): boolean {
   return sourceId === BUILTIN_SOURCE_IDS.githubIssues
@@ -103,9 +111,12 @@ function scopeRequired(sourceId: string): boolean {
 
 /** The `kind` of a persisted Feishu docs range, when it has one. */
 function feishuRangeKind(scope: JsonValue | undefined): string | undefined {
-  if (scope === null || typeof scope !== 'object' || Array.isArray(scope)) return undefined
+  if (scope === null || typeof scope !== 'object' || Array.isArray(scope))
+    return undefined
   const kind = (scope as Record<string, unknown>).kind
-  return typeof kind === 'string' ? kind : undefined
+  return typeof kind === 'string'
+    ? kind
+    : undefined
 }
 
 /** Whether a LIST request still lacks an explicitly chosen range. */
@@ -132,19 +143,21 @@ export function searchNeedsScope(
   scope: JsonValue | undefined,
   query?: string,
 ): boolean {
-  if (!scopeRequired(sourceId)) return false
+  if (!scopeRequired(sourceId))
+    return false
   if (sourceId === BUILTIN_SOURCE_IDS.feishuDocs
     && scope === undefined
     && query !== undefined
     && query.trim() !== '') {
     return false
   }
-  if (scope === undefined) return true
-  if (sourceId !== BUILTIN_SOURCE_IDS.feishuDocs) return false
+  if (scope === undefined)
+    return true
+  if (sourceId !== BUILTIN_SOURCE_IDS.feishuDocs)
+    return false
   const kind = feishuRangeKind(scope)
   return kind === 'drive-root' || kind === 'wiki-spaces'
 }
-
 
 /** Whether one input text is a resource URL/path rather than a keyword. */
 export function looksLikeResource(text: string): boolean {
@@ -154,10 +167,9 @@ export function looksLikeResource(text: string): boolean {
     || text.startsWith('../')
     || text.startsWith('~/')
     || text.includes('\\')
-    || /^[A-Za-z]:[\\/]/.test(text)
-    || /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+#\d+$/.test(text)
+    || /^[A-Z]:[\\/]/i.test(text)
+    || /^[A-Z0-9][A-Z0-9-]*\/[\w.-]+#\d+$/i.test(text)
 }
-
 
 /** The structured range a scope editor saves for one source. */
 export interface ScopeForm {
@@ -184,47 +196,91 @@ export function formOf(sourceId: string, scope: JsonValue | undefined): ScopeFor
     ? scope as Record<string, unknown>
     : undefined
   if (sourceId === BUILTIN_SOURCE_IDS.githubIssues || sourceId === BUILTIN_SOURCE_IDS.githubPulls) {
-    const repo = typeof record?.repo === 'string' ? record.repo : ''
-    const state = record?.state === 'closed' || record?.state === 'all' ? record.state : 'open'
+    const repo = typeof record?.repo === 'string'
+      ? record.repo
+      : ''
+    const state = record?.state === 'closed' || record?.state === 'all'
+      ? record.state
+      : 'open'
     return { ...EMPTY_FORM, repo, state }
   }
   if (sourceId === BUILTIN_SOURCE_IDS.feishuDocs) {
     const kind = record?.kind
     if (kind === 'drive') {
-      return { ...EMPTY_FORM, docsKind: 'drive', docsToken: typeof record?.folderToken === 'string' ? record.folderToken : '' }
+      return {
+        ...EMPTY_FORM,
+        docsKind: 'drive',
+        docsToken: typeof record?.folderToken === 'string'
+          ? record.folderToken
+          : '',
+      }
     }
     if (kind === 'wiki') {
-      return { ...EMPTY_FORM, docsKind: 'wiki', docsSpace: typeof record?.spaceId === 'string' ? record.spaceId : '' }
+      return {
+        ...EMPTY_FORM,
+        docsKind: 'wiki',
+        docsSpace: typeof record?.spaceId === 'string'
+          ? record.spaceId
+          : '',
+      }
     }
-    if (kind === 'wiki-spaces') return { ...EMPTY_FORM, docsKind: 'wiki-spaces' }
+    if (kind === 'wiki-spaces')
+      return { ...EMPTY_FORM, docsKind: 'wiki-spaces' }
     return { ...EMPTY_FORM, docsKind: 'drive-root' }
   }
   if (sourceId === BUILTIN_SOURCE_IDS.files) {
     const locator = record?.locator as Record<string, unknown> | undefined
-    return { ...EMPTY_FORM, filesPath: typeof record?.path === 'string' ? record.path : typeof locator?.path === 'string' ? locator.path : '' }
+    return {
+      ...EMPTY_FORM,
+      filesPath: typeof record?.path === 'string'
+        ? record.path
+        : typeof locator?.path === 'string'
+          ? locator.path
+          : '',
+    }
   }
   return EMPTY_FORM
 }
 
 /** Build the persisted scope value from the editor form, or a validation error. */
-export function scopeOfForm(sourceId: string, form: ScopeForm): { scope?: JsonValue; error?: string } {
+export function scopeOfForm(sourceId: string, form: ScopeForm): { scope?: JsonValue, error?: string } {
   if (sourceId === BUILTIN_SOURCE_IDS.githubIssues || sourceId === BUILTIN_SOURCE_IDS.githubPulls) {
     const repo = parseGithubRepoRef(form.repo)
-    if (repo === undefined) return { error: t('clueBrowserScopeInvalid') }
-    return { scope: { repo: `${repo.owner}/${repo.repo}`, state: form.state } }
+    if (repo === undefined) {
+      return {
+        error: t('clueBrowserScopeInvalid'),
+      }
+    }
+    return {
+      scope: { repo: `${repo.owner}/${repo.repo}`, state: form.state },
+    }
   }
   if (sourceId === BUILTIN_SOURCE_IDS.feishuDocs) {
     if (form.docsKind === 'drive') {
       const token = form.docsToken.trim()
-      if (token === '') return { error: t('clueBrowserScopeInvalid') }
-      return { scope: { kind: 'drive', folderToken: token } }
+      if (token === '') {
+        return {
+          error: t('clueBrowserScopeInvalid'),
+        }
+      }
+      return {
+        scope: { kind: 'drive', folderToken: token },
+      }
     }
     if (form.docsKind === 'wiki') {
       const spaceId = form.docsSpace.trim()
-      if (spaceId === '') return { error: t('clueBrowserScopeInvalid') }
-      return { scope: { kind: 'wiki', spaceId } }
+      if (spaceId === '') {
+        return {
+          error: t('clueBrowserScopeInvalid'),
+        }
+      }
+      return {
+        scope: { kind: 'wiki', spaceId },
+      }
     }
-    return { scope: { kind: form.docsKind } }
+    return {
+      scope: { kind: form.docsKind },
+    }
   }
   if (sourceId === BUILTIN_SOURCE_IDS.files) {
     const path = form.filesPath.trim()
@@ -233,7 +289,11 @@ export function scopeOfForm(sourceId: string, form: ScopeForm): { scope?: JsonVa
     // `undefined`, which its clone strips) would keep the previously saved
     // path alive. The container persists it and normalizes it back to
     // "no range" for readers.
-    return { scope: path === '' ? null : { path } }
+    return {
+      scope: path === ''
+        ? null
+        : { path },
+    }
   }
   return { scope: undefined }
 }
@@ -241,38 +301,51 @@ export function scopeOfForm(sourceId: string, form: ScopeForm): { scope?: JsonVa
 /** A short, human range summary for the bar. */
 export function scopeSummary(sourceId: string, scope: JsonValue | undefined): string | undefined {
   if (scope === undefined || scope === null) {
-    return sourceId === BUILTIN_SOURCE_IDS.files ? t('clueBrowserScopeFilesRoot') : undefined
+    return sourceId === BUILTIN_SOURCE_IDS.files
+      ? t('clueBrowserScopeFilesRoot')
+      : undefined
   }
   const record = scope !== null && typeof scope === 'object' && !Array.isArray(scope)
     ? scope as Record<string, unknown>
     : undefined
   if (sourceId === BUILTIN_SOURCE_IDS.githubIssues || sourceId === BUILTIN_SOURCE_IDS.githubPulls) {
-    const repo = typeof record?.repo === 'string' ? record.repo : undefined
-    if (repo === undefined) return undefined
-    const state = record?.state === 'closed' ? t('clueBrowserStateClosed')
-      : record?.state === 'all' ? t('clueBrowserStateAll')
+    const repo = typeof record?.repo === 'string'
+      ? record.repo
+      : undefined
+    if (repo === undefined)
+      return undefined
+    const state = record?.state === 'closed'
+      ? t('clueBrowserStateClosed')
+      : record?.state === 'all'
+        ? t('clueBrowserStateAll')
         : t('clueBrowserStateOpen')
     return `${repo} · ${state}`
   }
   if (sourceId === BUILTIN_SOURCE_IDS.feishuDocs) {
-    if (record?.kind === 'drive') return t('clueBrowserScopeDocsFolder')
-    if (record?.kind === 'wiki') return t('clueBrowserScopeDocsWiki')
-    if (record?.kind === 'wiki-spaces') return t('clueBrowserScopeDocsWikiAll')
+    if (record?.kind === 'drive')
+      return t('clueBrowserScopeDocsFolder')
+    if (record?.kind === 'wiki')
+      return t('clueBrowserScopeDocsWiki')
+    if (record?.kind === 'wiki-spaces')
+      return t('clueBrowserScopeDocsWikiAll')
     return t('clueBrowserScopeDocsDriveRoot')
   }
   if (sourceId === BUILTIN_SOURCE_IDS.files) {
     const locator = record?.locator as Record<string, unknown> | undefined
-    return typeof record?.path === 'string' ? record.path : typeof locator?.path === 'string' ? locator.path : t('clueBrowserScopeFilesRoot')
+    return typeof record?.path === 'string'
+      ? record.path
+      : typeof locator?.path === 'string'
+        ? locator.path
+        : t('clueBrowserScopeFilesRoot')
   }
   return undefined
 }
-
 
 /** The per-source range editor fields. */
 export function ScopeFields(props: {
   readonly sourceId: string
   readonly form: ScopeForm
-  onChange(next: ScopeForm): void
+  onChange: (next: ScopeForm) => void
 }): ReactNode {
   const { sourceId, form, onChange } = props
   const choiceName = useId()
@@ -295,8 +368,14 @@ export function ScopeFields(props: {
             ['all', 'clueBrowserStateAll'],
           ] as const).map(([state, label]) => (
             <label key={state} className={css.scopeChoice}>
-              <input className={css.scopeChoiceInput} type="radio" name={`${choiceName}-state`} value={state} checked={form.state === state}
-                onChange={() => { onChange({ ...form, state }) }} />
+              <input
+                className={css.scopeChoiceInput}
+                type="radio"
+                name={`${choiceName}-state`}
+                value={state}
+                checked={form.state === state}
+                onChange={() => { onChange({ ...form, state }) }}
+              />
               <span>{t(label)}</span>
             </label>
           ))}
@@ -316,8 +395,14 @@ export function ScopeFields(props: {
             ['wiki-spaces', 'clueBrowserScopeDocsWikiAll'],
           ] as const).map(([docsKind, label]) => (
             <label key={docsKind} className={css.scopeChoice}>
-              <input className={css.scopeChoiceInput} type="radio" name={`${choiceName}-docs-kind`} value={docsKind} checked={form.docsKind === docsKind}
-                onChange={() => { onChange({ ...form, docsKind }) }} />
+              <input
+                className={css.scopeChoiceInput}
+                type="radio"
+                name={`${choiceName}-docs-kind`}
+                value={docsKind}
+                checked={form.docsKind === docsKind}
+                onChange={() => { onChange({ ...form, docsKind }) }}
+              />
               <span>{t(label)}</span>
             </label>
           ))}

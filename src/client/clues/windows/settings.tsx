@@ -1,3 +1,10 @@
+import type { NativeGuideCatalog } from '../../native/guide-catalog.ts'
+import type { HostTabCatalog } from '../../native/host-tabs.ts'
+import type { BetterSidebarService } from '../../service.ts'
+import type { SidebarStore } from '../../shell/state.ts'
+import type { BetterSidebarWindowsClientFace, WindowHandle } from '../../windows/types.ts'
+import type { ClueSettingsGroup } from '../settings/navigation.ts'
+
 /**
  * The clue settings window (S9 gear deep link).
  *
@@ -9,15 +16,10 @@
  * host's own dialog, if open) also lands on Clue sources.
  */
 import { createElement } from 'react'
-import type { SidebarStore } from '../../state.ts'
-import type { NativeGuideCatalog } from '../../native/guide-catalog.ts'
-import type { BetterSidebarService } from '../../service.ts'
-import type { BetterSidebarWindowsClientFace, WindowHandle } from '../../windows/types.ts'
-
-import { SideCardSection } from '../../SideCardSection.tsx'
-import { syncClueWindowSurface } from '../../prefs.ts'
-import { openClueSettings, type ClueSettingsGroup } from '../settings/navigation.ts'
-import { t } from '../../locales.ts'
+import { t } from '../../locales/index.ts'
+import { syncClueWindowSurface } from '../../shell/prefs.ts'
+import { SideCardSection } from '../../shell/side-card-section.tsx'
+import { openClueSettings } from '../settings/navigation.ts'
 
 /** The settings window id (one instance; a second open focuses it). */
 const CLUE_SETTINGS_WINDOW_ID = 'clue-settings'
@@ -29,6 +31,8 @@ interface OpenClueSettingsWindowOptions {
   readonly service: BetterSidebarService
   readonly group?: ClueSettingsGroup
   readonly guideCatalog?: NativeGuideCatalog
+  /** Read-only host tab types for the 侧边栏内容 grid (#874). */
+  readonly hostTabs?: HostTabCatalog
 }
 
 /**
@@ -50,6 +54,7 @@ export function openClueSettingsWindow(options: OpenClueSettingsWindowOptions): 
       service: options.service,
       initialGroup: group,
       guideCatalog: options.guideCatalog,
+      hostTabs: options.hostTabs,
     }),
   })
 }

@@ -1,39 +1,56 @@
-/** Real layout regression for #1102. Exercises the mount geometry check and
+/**
+ * Real layout regression for #1102. Exercises the mount geometry check and
  * its actual CSS without a DSH server; full mount smoke remains a separate gate.
  * Source extraction keeps this probe on the production implementation rather
  * than copying a second implementation that could drift away from it.
  */
 import { readFileSync } from 'node:fs'
-import ts from 'typescript'
 import { expect, test } from '@playwright/test'
+import ts from 'typescript'
 
 const source = readFileSync('src/client/index.tsx', 'utf8')
 const start = source.indexOf('const scheduleHostCheck =')
 const end = source.indexOf('const mount =', start)
-if (start < 0 || end < 0) throw new Error('Mount geometry check not found')
+if (start < 0 || end < 0)
+  throw new Error('Mount geometry check not found')
 const check = ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2022 })
-const sheet = readFileSync('src/client/sidebar.module.css', 'utf8')
+// The sync loop runs behind `createFrameLoop` (#1355), so the page needs the
+// real guard too — extracted from its module, with the module's `export`
+// keywords stripped so it can execute as a classic script.
+const guard = ts.transpile(
+  readFileSync('src/client/shell/frame-loop.ts', 'utf8').replace(/^export /gm, ''),
+  { target: ts.ScriptTarget.ES2022 },
+)
+const sheet = readFileSync('src/client/shell/shell.module.css', 'utf8')
 const rules = [
   ':global([data-dsh-panel-host]) {',
   ':global([data-dsh-panel-host][data-dsh-panel-host-degraded]) {',
-].map(selector => {
+].map((selector) => {
   const start = sheet.indexOf(selector)
-  if (start < 0) throw new Error(`Missing host rule: ${selector}`)
+  if (start < 0)
+    throw new Error(`Missing host rule: ${selector}`)
   return sheet.slice(start, sheet.indexOf('}', start) + 1)
-    .replace(':global(', '').replace(') {', ' {')
+    .replace(':global(', '')
+    .replace(') {', ' {')
 }).join('\n')
 
-const settle = async (page: import('@playwright/test').Page) => {
-  await page.evaluate(() => new Promise<void>(resolve => {
+async function settle(page: import('@playwright/test').Page) {
+  await page.evaluate(() => new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
   }))
 }
-const mount = async (page: import('@playwright/test').Page, styles: string) => {
+async function mount(page: import('@playwright/test').Page, styles: string) {
   await page.setViewportSize({ width: 1291, height: 811 })
   await page.setContent(`<!DOCTYPE html><style>
     html,body { margin:0; overflow:hidden } ${styles}
     ${rules}</style><div id="root"><div data-dsh-panel-host></div></div>
     <script>let host = document.querySelector('#root'); let hostCheckFrame = null;
+    ${guard}
+    // The production mount keeps these two lines beside unmount(); the slice
+    // above starts at scheduleHostCheck, so the page supplies the same
+    // two-line lifecycle instead of the file's own.
+    let hostSync = null;
+    const stopHostSync = () => { if (hostSync !== null) hostSync.stop(); hostSync = null };
     ${check}; scheduleHostCheck();</script>`)
   await settle(page)
 }
@@ -57,7 +74,12 @@ for (const [name, styles] of [
         scrollTop: document.scrollingElement!.scrollTop,
       }
     })
-    expect(result).toEqual({ degraded: false, position: 'fixed', overflow: 0, scrollTop: 0 })
+    expect(result).toEqual({
+      degraded: false,
+      position: 'fixed',
+      overflow: 0,
+      scrollTop: 0,
+    })
   })
 }
 

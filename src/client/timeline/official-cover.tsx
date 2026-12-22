@@ -10,16 +10,17 @@
  * When the user disables `pluginSettings.timeline.takeover`, this registration
  * is immediately disposed so the official Timeline body resumes without a reload.
  */
-import { useEffect, useState, type ReactNode } from 'react'
-import type { Context } from '../../context-types.ts'
-import { RenderBoundary } from '../RenderBoundary.tsx'
-import { timelineTakeoverOf } from '../prefs.ts'
-import type { SidebarStore } from '../state.ts'
+import type { ReactNode } from 'react'
+import type { Context } from '../../shared/context-types.ts'
+import type { SidebarStore } from '../shell/state.ts'
+import type { TimelineViewStore } from './view-store.ts'
+import sidebarCss from '../native/tab-adapter.module.css'
+import { timelineTakeoverOf } from '../shell/prefs.ts'
+import { RenderBoundary } from '../shell/render-boundary.tsx'
 import design from '../ui/design.module.css'
-import sidebarCss from '../sidebar.module.css'
 import { OFFICIAL_TIMELINE_PLUGIN_ID } from './projection.ts'
-import { TimelinePanel } from './TimelinePanel.tsx'
-import { createTimelineViewStore, type TimelineViewStore } from './view-store.ts'
+import { TimelinePanel } from './timeline-panel.tsx'
+import { createTimelineViewStore } from './view-store.ts'
 
 export interface OfficialTimelineSlotProps {
   ctx: Context
@@ -91,7 +92,8 @@ export function registerOfficialTimelineCover(ctx: Context, store: SidebarStore)
   let disposeSlot: (() => void) | undefined
 
   const mountSlot = (): void => {
-    if (disposeSlot !== undefined) return
+    if (disposeSlot !== undefined)
+      return
     try {
       disposeSlot = ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
         name: 'sidebar.right.pane.tab',
@@ -99,7 +101,8 @@ export function registerOfficialTimelineCover(ctx: Context, store: SidebarStore)
         priority: -1,
         inject: (sessionId: string) => ({ ctx, store, sessionId, viewStore }),
       }, OfficialTimelineCover))
-    } catch (error) {
+    }
+    catch (error) {
       console.error('[dsh-better-sidebar] official timeline cover registration failed:', error)
       disposeSlot = undefined
     }
@@ -108,16 +111,19 @@ export function registerOfficialTimelineCover(ctx: Context, store: SidebarStore)
   const unmountSlot = (): void => {
     const dispose = disposeSlot
     disposeSlot = undefined
-    if (dispose === undefined) return
+    if (dispose === undefined)
+      return
     try {
       dispose()
-    } catch (error) {
+    }
+    catch (error) {
       console.error('[dsh-better-sidebar] official timeline cover release failed:', error)
     }
   }
 
   const sync = (enabled: boolean): void => {
-    if (enabled) mountSlot()
+    if (enabled)
+      mountSlot()
     else unmountSlot()
   }
 
@@ -128,11 +134,4 @@ export function registerOfficialTimelineCover(ctx: Context, store: SidebarStore)
     unsub()
     unmountSlot()
   }
-}
-
-/** Reactive hook used by settings UI to observe whether takeover is enabled. */
-export function useTimelineTakeover(store: SidebarStore): boolean {
-  const [enabled, setEnabled] = useState(() => timelineTakeoverOf(store.getSnapshot().prefs))
-  useEffect(() => subscribeTakeover(store, setEnabled), [store])
-  return enabled
 }

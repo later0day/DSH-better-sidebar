@@ -29,11 +29,6 @@ export interface ClueToken {
   readonly raw: string
 }
 
-/** One segment of text containing reference tokens. */
-export type ClueTextPart =
-  | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'token'; readonly token: ClueToken }
-
 /** Opening spellings, one per kind (closed vocabulary). */
 export const CLUE_TOKEN_PREFIXES: Readonly<Record<ClueTokenKind, string>> = {
   clue: '[[dsh-clue:',
@@ -98,15 +93,18 @@ export function serializeClueToken(kind: ClueTokenKind, id: string): string {
 export function clueTokenOrUndefined(kind: ClueTokenKind, id: string): string | undefined {
   try {
     return serializeClueToken(kind, id)
-  } catch {
+  }
+  catch {
     return undefined
   }
 }
 
 /** The kind named by a matched token's opening spelling. */
 function kindOfRaw(raw: string): ClueTokenKind {
-  if (raw.startsWith(CLUE_TOKEN_PREFIXES.snapshot)) return 'snapshot'
-  if (raw.startsWith(CLUE_TOKEN_PREFIXES.pack)) return 'pack'
+  if (raw.startsWith(CLUE_TOKEN_PREFIXES.snapshot))
+    return 'snapshot'
+  if (raw.startsWith(CLUE_TOKEN_PREFIXES.pack))
+    return 'pack'
   return 'clue'
 }
 
@@ -117,13 +115,19 @@ function kindOfRaw(raw: string): ClueTokenKind {
  * @returns the token, or undefined when the input is not exactly one token.
  */
 export function parseClueToken(text: string): ClueToken | undefined {
-  if (typeof text !== 'string') return undefined
+  if (typeof text !== 'string')
+    return undefined
   const trimmed = text.trim()
   const match = TOKEN_PATTERN.exec(trimmed)
   TOKEN_PATTERN.lastIndex = 0
-  if (match === null || match.index !== 0 || match[0].length !== trimmed.length) return undefined
+  if (match === null || match.index !== 0 || match[0].length !== trimmed.length)
+    return undefined
   const raw = match[0]
-  return { kind: kindOfRaw(raw), id: match[1]!, raw }
+  return {
+    kind: kindOfRaw(raw),
+    id: match[1]!,
+    raw,
+  }
 }
 
 /**
@@ -131,35 +135,19 @@ export function parseClueToken(text: string): ClueToken | undefined {
  * @param text - text possibly carrying reference tokens.
  */
 export function parseClueTokens(text: string): ClueToken[] {
-  if (typeof text !== 'string') return []
+  if (typeof text !== 'string')
+    return []
   const tokens: ClueToken[] = []
   TOKEN_PATTERN.lastIndex = 0
   for (const match of text.matchAll(TOKEN_PATTERN)) {
     const raw = match[0]
-    tokens.push({ kind: kindOfRaw(raw), id: match[1]!, raw })
+    tokens.push({
+      kind: kindOfRaw(raw),
+      id: match[1]!,
+      raw,
+    })
   }
   return tokens
-}
-
-/**
- * Split text into plain runs and reference tokens, preserving every character
- * (a malformed span stays plain text).
- * @param text - text possibly carrying reference tokens.
- */
-export function tokenizeClueText(text: string): ClueTextPart[] {
-  if (typeof text !== 'string' || text === '') return []
-  const parts: ClueTextPart[] = []
-  let cursor = 0
-  TOKEN_PATTERN.lastIndex = 0
-  for (const match of text.matchAll(TOKEN_PATTERN)) {
-    const index = match.index ?? 0
-    if (index > cursor) parts.push({ kind: 'text', text: text.slice(cursor, index) })
-    const raw = match[0]
-    parts.push({ kind: 'token', token: { kind: kindOfRaw(raw), id: match[1]!, raw } })
-    cursor = index + raw.length
-  }
-  if (cursor < text.length) parts.push({ kind: 'text', text: text.slice(cursor) })
-  return parts
 }
 
 /**
@@ -173,7 +161,8 @@ export function tokenizeClueText(text: string): ClueTextPart[] {
  * @param title - untrusted display title.
  */
 export function escapeClueTitle(title: string): string {
-  if (typeof title !== 'string') return ''
+  if (typeof title !== 'string')
+    return ''
   return title
     .replace(/\p{Cc}+/gu, ' ')
     .replace(/\[/gu, '［')
@@ -181,28 +170,4 @@ export function escapeClueTitle(title: string): string {
     .replace(/\s+/gu, ' ')
     .trim()
     .slice(0, CLUE_TITLE_MAX_CHARS)
-}
-
-/** The composer-facing projection of one stable reference. */
-export interface FormattedClueReference {
-  /** The exact model-facing token. */
-  readonly token: string
-  /** Escaped display metadata; absent when the caller supplied no title. */
-  readonly title?: string
-}
-
-/**
- * Build the composer chip projection: the token plus escaped title metadata.
- * @param reference - kind, stable id and optional human-readable title.
- * @throws {ClueError} `invalid-request` for an unserializable id.
- */
-export function formatClueReference(reference: {
-  readonly kind: ClueTokenKind
-  readonly id: string
-  readonly title?: string
-}): FormattedClueReference {
-  const token = serializeClueToken(reference.kind, reference.id)
-  if (reference.title === undefined) return { token }
-  const title = escapeClueTitle(reference.title)
-  return title === '' ? { token } : { token, title }
 }

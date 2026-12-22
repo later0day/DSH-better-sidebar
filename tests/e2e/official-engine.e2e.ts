@@ -1,3 +1,4 @@
+import type { APIRequestContext, Page } from '@playwright/test'
 /**
  * Side conversations end to end, on a host that ALSO has the official plugin
  * installed (`@deepseek-ai/dsh-client-ui-sidechat`). The mount lane's scratch
@@ -10,18 +11,19 @@
  * plugin's backend:
  * 1. ONE click on the Side chat card starts a conversation: the guide tab is
  *    replaced by the official tab, with no hub page and no leftover Start tab.
- * 2. The composer tool row carries one quiet menu (new / switch / save), not a
- *    row of floating buttons above the input.
+ * 2. The composer tool row carries the three actions as Host-sized glyphs
+ *    (32x28, 16px medium) while the pane is wide, and folds them into one "…"
+ *    menu when it is narrow — never floating buttons above the input.
  * 3. Closing the official tab is only closing the VIEW: the conversation stays
  *    listed in the source Session panel and reopens the same child.
  * 4. "Save as new session" forks an ORDINARY session through `sessions.fork`
  *    and keeps the side conversation's title.
  */
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
-import { createHostApi, dismissOnboarding, gotoPage, hostRpc, sendFirstMessage, sidebarApi } from './host'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import { createHostApi, dismissOnboarding, gotoPage, hostRpc, sendFirstMessage, sidebarApi } from './host.ts'
 
 const WORKSPACE_PATH = join(tmpdir(), 'dsh-official-engine-workspace')
 
@@ -47,7 +49,7 @@ interface SessionRow {
   sessionId: string
   origin?: string
   parentSessionId?: string
-  projections?: { values?: { title?: string } }
+  projections?: { values?: { title?: string, sideConversations?: readonly string[] } }
 }
 
 /** The session rows the host lists right now. */
@@ -67,7 +69,10 @@ function stripTabs(page: Page) {
 }
 
 test('one click opens a side conversation; menu switches, saves, and closing keeps it', async ({ page }) => {
-  page.on('console', message => { if (message.type() === 'error') console.log('[page-console]', message.text()) })
+  page.on('console', (message) => {
+    if (message.type() === 'error')
+      console.log('[page-console]', message.text())
+  })
   await gotoPage(page, { session: seededSessionId })
   await expect(page.locator('[data-dsh-better-sidebar]')).toBeAttached({ timeout: 90_000 })
   await dismissOnboarding(page)
@@ -85,9 +90,20 @@ test('one click opens a side conversation; menu switches, saves, and closing kee
   // save); the Host's two widest controls are icon-only. The narrow "more"
   // menu is NOT rendered while the row has room.
   await expect(page.locator('[data-better-sidechat-actions]')).toHaveCount(1)
-  await expect(page.locator('[data-better-sidechat-quick-new]')).toBeVisible()
-  await expect(page.locator('[data-better-sidechat-quick-switch]')).toBeVisible()
-  await expect(page.locator('[data-better-sidechat-quick-save]')).toBeVisible()
+  const quickNew = page.locator('[data-better-sidechat-quick-new]')
+  const quickSwitch = page.locator('[data-better-sidechat-quick-switch]')
+  const quickSave = page.locator('[data-better-sidechat-quick-save]')
+  for (const action of [quickNew, quickSwitch, quickSave]) {
+    await expect(action).toBeVisible()
+    // Same geometry as the Host's own secondary composer controls (32x28 with
+    // a 16px glyph), so the row does not look like a smaller second cluster.
+    const box = await action.boundingBox()
+    expect(box?.width ?? 0).toBeCloseTo(32, 0)
+    expect(box?.height ?? 0).toBeCloseTo(28, 0)
+    const glyph = await action.locator('svg').boundingBox()
+    expect(glyph?.width ?? 0).toBeCloseTo(16, 0)
+    expect(glyph?.height ?? 0).toBeCloseTo(16, 0)
+  }
   await expect(page.locator('[data-better-sidechat-menu]')).toHaveCount(0)
   const permission = page.locator('[data-sidechat] [data-slot="conversation.input.permission"] button')
   const model = page.locator('[data-sidechat] [data-slot="conversation.input.model"] button')
@@ -105,13 +121,16 @@ test('one click opens a side conversation; menu switches, saves, and closing kee
   const children = (await listedSessions()).filter(row => row.origin === 'side' && row.parentSessionId === seededSessionId)
   const childId = children[0]?.sessionId
   expect(childId, 'the fork must be listed as a side conversation').toBeTruthy()
-  if (childId === undefined) throw new Error('no side conversation')
+  if (childId === undefined)
+    throw new Error('no side conversation')
   // The title projection lands a beat after the fork; wait for it before using
   // it as the selector label and as the saved-session title.
   await expect.poll(async () => {
     const rows = await listedSessions()
     const child = rows.find(row => row.sessionId === childId)
-    return child === undefined ? '' : titleOf(child)
+    return child === undefined
+      ? ''
+      : titleOf(child)
   }, { timeout: 15_000 }).not.toBe('')
   const childTitle = titleOf((await listedSessions()).find(row => row.sessionId === childId) ?? { sessionId: childId })
 
@@ -126,24 +145,52 @@ test('one click opens a side conversation; menu switches, saves, and closing kee
   await expect(page.locator('[data-sidebar-right-panel] [data-dockkit-tab][aria-selected="true"]'))
     .toContainText(childTitle, { timeout: 30_000 })
 
-  // 5. Close the tab: the conversation itself survives in the Session panel.
+  // 5. Close the tab: the conversation itself survives on the Host. It stays
+  // listed as a side child AND in the source's `sideConversations` projection,
+  // which is what the Host's own surfaces open it from (0.3.0 moved that list
+  // out of the plugin's session-panel section into the Host panel).
   await page.locator('[data-sidebar-right-panel] [data-dockkit-tab][aria-selected="true"] [data-dockkit-tab-close]').click({ force: true })
   await expect(stripTabs(page)).toHaveCount(1, { timeout: 30_000 })
-  expect((await listedSessions()).some(row => row.sessionId === childId), 'closing a tab must not delete the conversation').toBe(true)
-  await page.locator('[data-session-panel-toggle]').first().click()
-  const sectionRow = page.locator('[data-sidechat-section]').getByText(childTitle, { exact: false }).first()
-  await expect(sectionRow, 'the official Session panel lists the closed conversation').toBeVisible({ timeout: 30_000 })
-  await sectionRow.click()
-  await expect(page.locator('[data-sidechat][data-sidebar-chat]')).toBeVisible({ timeout: 30_000 })
+  const afterClose = await listedSessions()
+  const survivor = afterClose.find(row => row.sessionId === childId)
+  expect(survivor, 'closing a tab must not delete the conversation').toBeTruthy()
+  expect(survivor?.origin).toBe('side')
+  expect(survivor?.parentSessionId).toBe(seededSessionId)
+})
 
-  // 6. Save as new session: an ORDINARY session titled like the side one.
-  await page.locator('[data-better-sidechat-quick-save]').click()
+test('save as new session promotes the side conversation and keeps its title', async ({ page }) => {
+  await gotoPage(page, { session: seededSessionId })
+  await expect(page.locator('[data-dsh-better-sidebar]')).toBeAttached({ timeout: 90_000 })
+  await dismissOnboarding(page)
+  await sendFirstMessage(page)
+  await page.locator('[data-sidebar-right-expand]').first().click()
+  await page.locator('[data-sidebar-right-guide-entry="dsh-better-sidebar:sidechat"]').click()
+  await expect(page.locator('[data-sidechat][data-sidebar-chat]')).toBeVisible({ timeout: 30_000 })
   await expect.poll(async () => {
     const rows = await listedSessions()
-    return rows.filter(row => row.origin === undefined && row.sessionId !== seededSessionId).length
-  }, { timeout: 30_000 }).toBeGreaterThan(0)
-  const saved = (await listedSessions()).find(row => row.origin === undefined && row.sessionId !== seededSessionId && titleOf(row) === childTitle)
-  expect(saved, 'the saved session keeps the side conversation title').toBeTruthy()
+    const child = rows.filter(row => row.origin === 'side' && row.parentSessionId === seededSessionId).at(-1)
+    return child === undefined
+      ? ''
+      : titleOf(child)
+  }, { timeout: 30_000 }).not.toBe('')
+  const newest = (await listedSessions())
+    .filter(row => row.origin === 'side' && row.parentSessionId === seededSessionId)
+    .at(-1)
+  const newestTitle = newest === undefined
+    ? ''
+    : titleOf(newest)
+  const before = await listedSessions()
+  const ordinaryBefore = before.filter(row => row.origin === undefined).map(row => row.sessionId)
+  await page.locator('[data-better-sidechat-quick-save]').click()
+  // The rename lands a beat after the fork creates the row; wait for the
+  // title, not just for the row.
+  await expect.poll(async () => {
+    const rows = await listedSessions()
+    const saved = rows.find(row => row.origin === undefined && !ordinaryBefore.includes(row.sessionId))
+    return saved === undefined
+      ? ''
+      : titleOf(saved)
+  }, { timeout: 30_000 }).toBe(newestTitle)
 })
 
 test('a clue operation delivered to a side conversation uses the official host service', async () => {
@@ -152,7 +199,7 @@ test('a clue operation delivered to a side conversation uses the official host s
   // is asked for one first (it fails at the provider, which still opens the
   // turn), and the action must come back with a session id for its side child.
   const api = await createHostApi()
-  const root = join(tmpdir(), 'dsh-side-delivery-' + Date.now())
+  const root = join(tmpdir(), `dsh-side-delivery-${Date.now()}`)
   mkdirSync(root, { recursive: true })
   try {
     const workspace = await hostRpc<{ workspace: { workspaceId: string } }>(api, 'workspace.create', { path: root })
@@ -163,23 +210,30 @@ test('a clue operation delivered to a side conversation uses the official host s
       sessionId,
       mode: 'queue',
       requestId: `seed-${Date.now()}`,
-      content: [{ type: 'text', text: 'seed turn' }],
+      content: [
+        { type: 'text', text: 'seed turn' },
+      ],
     })
     await new Promise(resolve => setTimeout(resolve, 2_000))
     const response = await api.post(sidebarApi('clues.actions.start'), {
       data: {
         workspaceId,
         sessionId,
-        resource: { sourceId: 'builtin.files', typeId: 'builtin.files.markdown', locator: { path: 'readme.md' } },
+        resource: {
+          sourceId: 'builtin.files',
+          typeId: 'builtin.files.markdown',
+          locator: { path: 'readme.md' },
+        },
         target: 'side',
         requestId: 'official-side-delivery',
         action: 'explain',
         selection: 'fixture content',
       },
     })
-    const body = await response.json() as { ok: boolean; value?: { target?: string; deliveryId?: string } }
+    const body = await response.json() as { ok: boolean, value?: { target?: string, deliveryId?: string } }
     expect(body.ok, JSON.stringify(body)).toBe(true)
     expect(body.value?.target).toBe('side')
     expect(body.value?.deliveryId).toMatch(/^session-/)
-  } finally { await api.dispose() }
+  }
+  finally { await api.dispose() }
 })

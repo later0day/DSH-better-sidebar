@@ -1,18 +1,17 @@
+import type { NativeGuideEntry } from './guide-catalog.ts'
 /**
  * Shared start-page order editor: the settings section renders the list inline,
  * the guide's "More" menu renders it inside a dialog. Both act on the same
  * catalog/order/visibility vocabulary.
  */
-import { createElement } from 'react'
 import {
   IconChevronDownOutlineRegular,
   IconChevronUpOutlineRegular,
-  Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import clsx from 'clsx'
-import type { NativeGuideEntry } from './guide-catalog.ts'
-import { t } from '../locales.ts'
-import { ToggleSwitch } from '../ui/index.ts'
+import { t } from '../locales/index.ts'
+import { ActionButton, Dialog, IconButton, ToggleSwitch } from '../ui/index.ts'
+import { GuideEntryIcon } from './guide-icon.tsx'
 import { GuideRowsInput } from './guide-rows.tsx'
 import css from './guide.module.css'
 
@@ -35,33 +34,33 @@ export function GuideOrderList({ entries, hidden, onMove, onToggle }: GuideOrder
         return (
           <div className={clsx(css.orderRow, !shown && css.orderRowHidden)} key={entry.key}>
             <span className={css.orderIcon} aria-hidden="true">
-              {entry.icon === undefined ? null : createElement(entry.icon, { size: 16 })}
+              <GuideEntryIcon icon={entry.icon} />
             </span>
             <span className={css.orderText}>
               <span className={css.orderTitle}>{title}</span>
               <span className={css.orderDesc}>{description}</span>
             </span>
             <span className={css.orderActions}>
-              <button
-                type="button"
+              <IconButton
+                size="sm"
                 className={css.orderButton}
-                aria-label={`${t('guideOrder')}: ${title} ↑`}
+                icon={<IconChevronUpOutlineRegular size={12} />}
+                label={`${t('guideOrder')}: ${title} ↑`}
                 disabled={index === 0}
                 onClick={() => { onMove(entry.key, -1) }}
-              >
-                <IconChevronUpOutlineRegular size={12} />
-              </button>
-              <button
-                type="button"
+              />
+              <IconButton
+                size="sm"
                 className={css.orderButton}
-                aria-label={`${t('guideOrder')}: ${title} ↓`}
+                icon={<IconChevronDownOutlineRegular size={12} />}
+                label={`${t('guideOrder')}: ${title} ↓`}
                 disabled={index === entries.length - 1}
                 onClick={() => { onMove(entry.key, 1) }}
-              >
-                <IconChevronDownOutlineRegular size={12} />
-              </button>
+              />
               <ToggleSwitch
-                aria-label={`${entry.descriptorId === undefined ? t('settingsGuideShow') : t('settingsGuideEnable')}: ${title}`}
+                aria-label={`${entry.descriptorId === undefined
+                  ? t('settingsGuideShow')
+                  : t('settingsGuideEnable')}: ${title}`}
                 checked={shown}
                 onChange={(next) => { onToggle(entry, !next) }}
               />
@@ -82,15 +81,16 @@ export function GuideOrderDialog(props: GuideOrderListProps & {
 }) {
   const { open, onClose, entries, hidden, onMove, onToggle, rows, onRows } = props
   return (
-    <Modal
+    <Dialog
       open={open}
       onClose={onClose}
       title={t('guideOrder')}
       closeLabel={t('dismiss')}
+      size="md"
       footer={(
-        <button type="button" className={css.dialogDone} onClick={onClose}>
+        <ActionButton className={css.dialogDone} onClick={onClose}>
           {t('settingsDone')}
-        </button>
+        </ActionButton>
       )}
     >
       <div className={css.dialogRow}>
@@ -105,6 +105,6 @@ export function GuideOrderDialog(props: GuideOrderListProps & {
         />
       </div>
       <GuideOrderList entries={entries} hidden={hidden} onMove={onMove} onToggle={onToggle} />
-    </Modal>
+    </Dialog>
   )
 }

@@ -1,3 +1,9 @@
+import type { ReactNode } from 'react'
+import type { Context } from '../../shared/context-types.ts'
+import type { BetterSidebarService, NativePathTab } from '../service.ts'
+import type { SessionScope } from '../shell/api.ts'
+import type { ContextDiagnostics } from '../shell/context-diagnostics-controller.ts'
+import type { SidebarStore, SidebarTab, TabType } from '../shell/state.ts'
 /**
  * The plugin's side of a native right-Sidebar tab.
  *
@@ -23,22 +29,17 @@
  * activation and handed to every registration.
  */
 import { createElement, useEffect, useSyncExternalStore } from 'react'
-import type { ReactNode } from 'react'
-import type { Context } from '../../context-types.ts'
-import type { SessionScope } from '../api.ts'
-import { RenderBoundary } from '../RenderBoundary.tsx'
-import { OrphanedTab } from '../OrphanedTab.tsx'
-import { ContextDiagnosticsHost } from '../context-diagnostics-ui.tsx'
-import type { ContextDiagnostics } from '../context-diagnostics.ts'
-import { referenceInChat } from '../reference-in-chat.ts'
-import { useSessionRoot } from '../use-session-root.ts'
-import { useSessionScope } from '../session-scope.ts'
-import type { BetterSidebarService, NativePathTab } from '../service.ts'
-import { t } from '../locales.ts'
-import { isUnread, toggleExpanded } from '../state.ts'
-import type { SidebarStore, SidebarTab, TabType } from '../state.ts'
-import css from '../sidebar.module.css'
+import { t } from '../locales/index.ts'
+import { ContextDiagnosticsHost } from '../shell/context-diagnostics.tsx'
+import { OrphanedTab } from '../shell/orphaned-tab.tsx'
+import { RenderBoundary } from '../shell/render-boundary.tsx'
+import { useSessionScope } from '../shell/session-scope.ts'
+import { isUnread, toggleExpanded } from '../shell/state.ts'
+import { useSessionRoot } from '../shell/use-session-root.ts'
+import { appendPathToConversation } from '../sidechat/path-in-chat.ts'
+import { referenceInChat } from '../sidechat/reference-in-chat.ts'
 import design from '../ui/design.module.css'
+import css from './tab-adapter.module.css'
 
 /** The chip glyph's size: the tab strip's own icon scale. */
 const CHIP_ICON_SIZE = 16
@@ -127,7 +128,7 @@ function viewKey(sessionId: string, id: string): string {
 /** The plugin-side record registry for native tabs. */
 export interface NativeTabRecords {
   /** Read a live or durably bound occurrence, including an unmounted tab. */
-  tabAt(sessionId: string, id: string, kind: string, contentId: string): SidebarTab | undefined
+  tabAt: (sessionId: string, id: string, kind: string, contentId: string) => SidebarTab | undefined
   /**
    * The synthetic record for one seat's native tab, minted on first sight and
    * kept across navigations (a navigation refreshes the seed fields, never the
@@ -135,7 +136,7 @@ export interface NativeTabRecords {
    * @param input - the native record, its seat session, and the content scope.
    * @returns the current view state.
    */
-  ensure(input: {
+  ensure: (input: {
     /**
      * The SEAT session this tab is drawn in — the record's identity. Not to be
      * confused with `scope.sessionId`: a file address carries its own session,
@@ -162,10 +163,10 @@ export interface NativeTabRecords {
      * plugin's per-instance minting): it supplies the title and the meta a
      * view needs — the side chat's thread bootstrap, the terminal's name.
      */
-    mint?: () => { title?: string; meta?: unknown } | undefined
-  }): View
+    mint?: () => { title?: string, meta?: unknown } | undefined
+  }) => View
   /** One record by its seat session and native tab id. */
-  get(sessionId: string, id: string): View | undefined
+  get: (sessionId: string, id: string) => View | undefined
   /**
    * Every record that carries a file path, across every live session. The file
    * tree's rename/delete reconciliation walks BOTH tab spaces: the bottom
@@ -173,41 +174,41 @@ export interface NativeTabRecords {
    * actually open by default — only exists here. Without this the reconciliation
    * silently skipped every native editor tab (its next save wrote the OLD name).
    */
-  pathTabs(): NativePathTab[]
+  pathTabs: () => NativePathTab[]
   /** Whether this seat session has a record for the id. */
-  has(sessionId: string, id: string): boolean
+  has: (sessionId: string, id: string) => boolean
   /** Merge a patch into the synthetic record (the `updateTab` path). */
-  update(sessionId: string, id: string, patch: { title?: string; path?: string; meta?: unknown }): void
+  update: (sessionId: string, id: string, patch: { title?: string, path?: string, meta?: unknown }) => void
   /**
    * Forget one record. Called when the NATIVE TAB really closes — never from a
    * body unmount, because a Session switch remounts bodies while the reader's
    * state must survive.
    */
-  drop(sessionId: string, id: string): void
+  drop: (sessionId: string, id: string) => void
   /**
    * Bind the plugin store — the per-session state is the AUTHORITY for every
    * view's expansion set. Idempotent; the first call also subscribes to store
    * changes so a toggle made anywhere (the workbench, another native tab, a
    * persisted restore) refreshes every native view.
    */
-  attachStore(store: SidebarStore): void
+  attachStore: (store: SidebarStore) => void
   /**
    * Toggle one directory in the SCOPE session's expansion set (the set every
    * view of that session mirrors); `sessionId` names the record's SEAT.
    */
-  toggleExpanded(sessionId: string, id: string, path: string): void
+  toggleExpanded: (sessionId: string, id: string, path: string) => void
   /**
    * Keep only records of these sessions; the rest are forgotten. A session the
    * user deleted never unmounts anything the plugin can hook, so its records
    * (and a retained body) would otherwise live for the life of the page.
    */
-  retain(sessions: ReadonlySet<string>): void
+  retain: (sessions: ReadonlySet<string>) => void
   /** Mint the next instance number of a kind (titles like "Terminal 2"). */
-  nextInstance(kind: string): number
+  nextInstance: (kind: string) => number
   /** A per-record version for `useSyncExternalStore`. */
-  versionOf(sessionId: string, id: string): number
+  versionOf: (sessionId: string, id: string) => number
   /** Subscribe to record changes (title/path/meta/expanded/revealed). */
-  subscribe(listener: () => void): () => void
+  subscribe: (listener: () => void) => () => void
 }
 
 /** Whether two expansion sets hold the same paths in the same order. */
@@ -249,7 +250,8 @@ export function createNativeTabRecords(): NativeTabRecords {
    * and therefore its load effect — stays stable.
    */
   const syncExpanded = (): void => {
-    if (store === undefined) return
+    if (store === undefined)
+      return
     let changed = false
     for (const [id, entry] of views) {
       // Per-session reads, not one whole-map copy per pass: this runs on EVERY
@@ -258,19 +260,29 @@ export function createNativeTabRecords(): NativeTabRecords {
       const state = store.getSessionState(entry.scope.sessionId)
       const expanded = state?.expanded ?? []
       const revealed = state?.revealed ?? []
-      if (samePaths(entry.expanded, expanded) && samePaths(entry.revealed, revealed)) continue
-      views.set(id, { ...entry, expanded, revealed, version: entry.version + 1 })
+      if (samePaths(entry.expanded, expanded) && samePaths(entry.revealed, revealed))
+        continue
+      views.set(id, {
+        ...entry,
+        expanded,
+        revealed,
+        version: entry.version + 1,
+      })
       changed = true
     }
-    if (changed) notify()
+    if (changed)
+      notify()
   }
   return {
     tabAt(sessionId, id, kind, contentId) {
       const live = views.get(viewKey(sessionId, id))
-      return live !== undefined && (live.contentId === undefined || live.contentId === contentId) ? live.tab : undefined
+      return live !== undefined && (live.contentId === undefined || live.contentId === contentId)
+        ? live.tab
+        : undefined
     },
     attachStore(next) {
-      if (store === next) return
+      if (store === next)
+        return
       store = next
       // One listener for the whole registry: the store lives as long as this
       // activation, so the returned disposer is not kept.
@@ -280,11 +292,15 @@ export function createNativeTabRecords(): NativeTabRecords {
     ensure({ sessionId, id, kind, contentId, title, params, scope, revision, mint }) {
       const key = viewKey(sessionId, id)
       const held = views.get(key)
-      const existing = held?.contentId === contentId ? held : undefined
+      const existing = held?.contentId === contentId
+        ? held
+        : undefined
       if (existing === undefined) {
         // A new open mint the record from its navigation; a caller with no
         // title/meta of its own may supply a factory default.
-        const seeded = params?.title === undefined && params?.meta === undefined ? mint?.() : undefined
+        const seeded = params?.title === undefined && params?.meta === undefined
+          ? mint?.()
+          : undefined
         const meta = params?.meta ?? seeded?.meta
         // A url seed lands on `path`: the browser tab reads its address from
         // there and persists navigations back to the same field, so a record
@@ -295,14 +311,24 @@ export function createNativeTabRecords(): NativeTabRecords {
             id,
             type: kind as TabType,
             title: params?.title ?? seeded?.title ?? title,
-            ...(path === undefined ? {} : { path }),
-            ...(params?.line === undefined ? {} : { line: params.line }),
-            ...(params?.diff === undefined ? {} : { diff: params.diff }),
-            ...(meta === undefined ? {} : { meta }),
+            ...(path === undefined
+              ? {}
+              : { path }),
+            ...(params?.line === undefined
+              ? {}
+              : { line: params.line }),
+            ...(params?.diff === undefined
+              ? {}
+              : { diff: params.diff }),
+            ...(meta === undefined
+              ? {}
+              : { meta }),
           },
           scope,
           seat: sessionId,
-          ...(contentId === undefined ? {} : { contentId }),
+          ...(contentId === undefined
+            ? {}
+            : { contentId }),
           expanded: expandedOf(scope.sessionId),
           revealed: revealedOf(scope.sessionId),
           version: 0,
@@ -311,7 +337,8 @@ export function createNativeTabRecords(): NativeTabRecords {
         // The seed meta of THIS navigation is what the mint just adopted: a
         // re-delivery of the same navigation must not re-adopt it (it would
         // clobber the thread the view writes back through `updateTab`).
-        if (revision !== undefined) navigationRevisions.set(key, revision)
+        if (revision !== undefined)
+          navigationRevisions.set(key, revision)
         return minted
       }
       // A navigation may carry new seed fields (the editor's in-place switch,
@@ -327,7 +354,8 @@ export function createNativeTabRecords(): NativeTabRecords {
       const newNavigation = revision === undefined || navigationRevisions.get(key) !== revision
       if (revision !== undefined && newNavigation) {
         navigationRevisions.set(key, revision)
-        if (params?.meta !== undefined) patch.meta = params.meta
+        if (params?.meta !== undefined)
+          patch.meta = params.meta
       }
       // `path` rides the same gate as `meta`: the file tree retargets an open
       // editor onto a renamed file through `updateTab`, and while the host's
@@ -344,22 +372,47 @@ export function createNativeTabRecords(): NativeTabRecords {
       // the reader back there. Compared against the current value so the
       // common case (both absent) adds nothing to the patch and the record
       // keeps its identity.
-      if (params?.line !== existing.tab.line) patch.line = params?.line
-      if (params?.diff !== undefined) patch.diff = params.diff
+      if (params?.line !== existing.tab.line)
+        patch.line = params?.line
+      if (params?.diff !== undefined)
+        patch.diff = params.diff
       // The expansion set always mirrors the CURRENT session state (a record
       // reused for another session must not keep the previous one's set).
       const expanded = expandedOf(scope.sessionId)
       const revealed = revealedOf(scope.sessionId)
       if (existing.scope.sessionId !== scope.sessionId || !samePaths(existing.expanded, expanded) || !samePaths(existing.revealed, revealed)) {
-        views.set(key, { ...existing, scope, expanded, revealed, tab: { ...existing.tab, ...patch } })
+        views.set(key, {
+          ...existing,
+          scope,
+          expanded,
+          revealed,
+          tab: {
+            ...existing.tab,
+            ...patch,
+          },
+        })
         return views.get(key)!
       }
       if (existing.scope.cwd !== scope.cwd) {
-        views.set(key, { ...existing, scope, tab: { ...existing.tab, ...patch } })
+        views.set(key, {
+          ...existing,
+          scope,
+          tab: {
+            ...existing.tab,
+            ...patch,
+          },
+        })
         return views.get(key)!
       }
-      if (Object.keys(patch).length === 0) return existing
-      const next: View = { ...existing, tab: { ...existing.tab, ...patch } }
+      if (Object.keys(patch).length === 0)
+        return existing
+      const next: View = {
+        ...existing,
+        tab: {
+          ...existing.tab,
+          ...patch,
+        },
+      }
       views.set(key, next)
       return next
     },
@@ -390,14 +443,19 @@ export function createNativeTabRecords(): NativeTabRecords {
     update(sessionId, id, patch) {
       const key = viewKey(sessionId, id)
       const entry = views.get(key)
-      if (entry === undefined) return
-      const next: SidebarTab = { ...entry.tab, ...patch }
+      if (entry === undefined)
+        return
+      const next: SidebarTab = {
+        ...entry.tab,
+        ...patch,
+      }
       // A path change is a NEW open: the landing line (#826) rides the
       // navigation that delivered the file, so it must not survive into the
       // next one — `updateTab` is exactly how an in-place switch and a rename
       // retarget a record. Keeping it sent the next file to the previous
       // file's line (and forced a markdown file into the editor).
-      if (patch.path !== undefined && patch.path !== entry.tab.path) next.line = undefined
+      if (patch.path !== undefined && patch.path !== entry.tab.path)
+        next.line = undefined
       put(key, { ...entry, tab: next })
     },
     drop(sessionId, id) {
@@ -405,11 +463,13 @@ export function createNativeTabRecords(): NativeTabRecords {
       // The revision ledger dies with the record: an id reused later arrives
       // with its own navigation, and a stale entry would swallow its seed.
       navigationRevisions.delete(key)
-      if (views.delete(key)) notify()
+      if (views.delete(key))
+        notify()
     },
     toggleExpanded(sessionId, id, path) {
       const entry = views.get(viewKey(sessionId, id))
-      if (entry === undefined || store === undefined) return
+      if (entry === undefined || store === undefined)
+        return
       const scopeSessionId = entry.scope.sessionId
       // The ACTIVE session goes through `reduce` (it notifies, so the native
       // views refresh through the subscription); a background session goes
@@ -432,7 +492,8 @@ export function createNativeTabRecords(): NativeTabRecords {
           dropped = true
         }
       }
-      if (dropped) notify()
+      if (dropped)
+        notify()
     },
     nextInstance(kind) {
       const next = (instances.get(kind) ?? 0) + 1
@@ -522,7 +583,10 @@ export function NativeTabBody(props: NativeBodyInjected & NativeBodyFrameworkPro
   const derived = props.paramsOf?.(info)
   const params = derived === undefined && nativeTab.navigation.params === undefined
     ? undefined
-    : { ...derived, ...nativeTab.navigation.params }
+    : {
+        ...derived,
+        ...nativeTab.navigation.params,
+      }
   const descriptor = service.getTab(descriptorId)
   const view = records.ensure({
     sessionId: seatSessionId,
@@ -535,9 +599,12 @@ export function NativeTabBody(props: NativeBodyInjected & NativeBodyFrameworkPro
     revision: nativeTab.navigation.revision,
     mint: () => {
       const state = store.getSnapshot().state
-      if (descriptor?.createTab === undefined || state === undefined) return undefined
+      if (descriptor?.createTab === undefined || state === undefined)
+        return undefined
       const minted = descriptor.createTab(state)
-      return minted === null ? undefined : { title: minted.tab.title, meta: minted.tab.meta }
+      return minted === null
+        ? undefined
+        : { title: minted.tab.title, meta: minted.tab.meta }
     },
   })
   if (descriptor === undefined) {
@@ -548,8 +615,17 @@ export function NativeTabBody(props: NativeBodyInjected & NativeBodyFrameworkPro
     // the fill, mirroring `data-dsh-better-sidebar`.
     return createElement(
       'div',
-      { className: [design.surface, css.nativeTabHost].join(' '), 'data-dsh-native-tab-host': '' },
-      createElement(OrphanedTab, { ctx, store, scope, tab: view.tab, visible: nativeTab.visible }),
+      {
+        'className': [design.surface, css.nativeTabHost].join(' '),
+        'data-dsh-native-tab-host': '',
+      },
+      createElement(OrphanedTab, {
+        ctx,
+        store,
+        scope,
+        tab: view.tab,
+        visible: nativeTab.visible,
+      }),
     )
   }
   return createElement(
@@ -567,7 +643,10 @@ export function NativeTabBody(props: NativeBodyInjected & NativeBodyFrameworkPro
       { controller: props.diagnostics },
       createElement(
         'div',
-        { className: [design.surface, css.nativeTabHost].join(' '), 'data-dsh-native-tab-host': '' },
+        {
+          'className': [design.surface, css.nativeTabHost].join(' '),
+          'data-dsh-native-tab-host': '',
+        },
         createElement(descriptor.component, {
           ctx,
           store,
@@ -578,16 +657,22 @@ export function NativeTabBody(props: NativeBodyInjected & NativeBodyFrameworkPro
           revealed: view.revealed,
           onToggleDir: (path: string) => { records.toggleExpanded(seatSessionId, nativeTab.id, path) },
           onReferenceFile: (path: string, isDir: boolean) => { referenceInChat(ctx, scopeSessionId, path, isDir) },
+          onAddToConversation: (path: string) => { appendPathToConversation(ctx, scopeSessionId, path) },
           onOpenDiff: (tab: SidebarTab) => {
             service.openTab({
               type: 'diff',
               title: tab.title,
               id: tab.id,
-              ...(tab.diff === undefined ? {} : { diff: tab.diff }),
+              ...(tab.diff === undefined
+                ? {}
+                : { diff: tab.diff }),
             }, scope)
           },
           onSubagentJump: (childSessionId: string) => {
-            service.openTab({ type: 'subagent', meta: { childSessionId } }, scope)
+            service.openTab({
+              type: 'subagent',
+              meta: { childSessionId },
+            }, scope)
           },
         }),
       ),
@@ -653,7 +738,9 @@ export function NativeTabTitle(props: NativeTitleInjected & NativeBodyFrameworkP
   // time: an open tab follows a renamed panel instead of keeping the title
   // captured when it opened (the record and native tab both store that one).
   const title = descriptor?.single === true
-    ? (typeof descriptor.title === 'function' ? descriptor.title() : descriptor.title)
+    ? (typeof descriptor.title === 'function'
+        ? descriptor.title()
+        : descriptor.title)
     : record?.tab.title ?? nativeTab.title
   // The record's own path wins (an in-place switch stores it there, and the
   // native address of a page kind cannot carry it); the address-derived path
@@ -683,17 +770,44 @@ export function NativeTabTitle(props: NativeTitleInjected & NativeBodyFrameworkP
   const type = record?.tab.type ?? descriptorId
   const visible = nativeTab.visible === true
   useEffect(() => {
-    if (visible && unread) service.clearUnread(type, sessionId)
-  }, [visible, unread, type, sessionId, service])
+    if (visible && unread)
+      service.clearUnread(type, sessionId)
+  }, [
+    visible,
+    unread,
+    type,
+    sessionId,
+    service,
+  ])
+  // The chip's tooltip is the file's path when it has one: the host draws
+  // every expanded tab's title and sets no tooltip itself, so this span is
+  // the only place a reader can tell two same-named files apart.
+  const chipTitle = (
+    <span title={path !== undefined && path !== ''
+      ? path
+      : title}
+    >
+      {title}
+    </span>
+  )
   if (glyph === undefined || glyph === null) {
-    return unread ? <>{title}<UnreadDot /></> : title
+    return unread
+      ? (
+          <>
+            {chipTitle}
+            <UnreadDot />
+          </>
+        )
+      : chipTitle
   }
   return (
     <>
       {/* Decorative: the chip's accessible name stays the title. */}
       <span className={css.chipIcon} aria-hidden="true">{glyph}</span>
-      {title}
-      {unread ? <UnreadDot /> : null}
+      {chipTitle}
+      {unread
+        ? <UnreadDot />
+        : null}
     </>
   )
 }

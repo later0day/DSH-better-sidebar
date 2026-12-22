@@ -1,29 +1,11 @@
 .root { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; font: var(--dsw-font-xxs-12); color: var(--dsw-alias-label-primary); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; }
-/* The graph's branch filter is the changes lens's ONE native control (#944):
-   the desktop and touch sizes of the kit's controls, token borders and copy
-   colours so it does not fall back to the OS chrome inside a dark panel. */
-.select {
-  flex: 1;
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-  min-height: 32px;
-  padding: 0 6px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 0;
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
-  font: var(--dsw-font-xxs-12);
-}
-@media (hover: none), (pointer: coarse) {
-  .select { min-height: 44px; }
-}
 .hint { color: var(--dsw-alias-label-secondary); font: var(--dsw-font-xxxs-11); }
 .scroll { flex: 1; min-height: 0; overflow: auto; }
-/* A commit row is ONE 28px line — rail, ref pills, subject (the GitLens-style
-   picture): author, date and hash live in the details card, with the tooltip
-   still carrying them. Selected and hover use the shared active and hover fills. */
+/* A commit row is ONE 28px line — rail, ref pills, subject, then the author
+   and relative time pinned to the trailing edge (the GitLens-style picture):
+   the exact timestamp, hash and full message live in the cards. Selected and
+   hover use the shared active and hover fills. */
 .row { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; height: 28px; padding: 0 8px 0 4px; border: 0; text-align: start; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; cursor: pointer; }
 .row[aria-pressed="true"] { background: var(--dsw-alias-interactive-bg-active); }
 .row:hover { background: var(--dsw-alias-interactive-bg-hover); }
@@ -46,6 +28,9 @@
    same-coloured pills on one commit; border and text come from the lane. */
 .ref[data-tone="head"] { background: var(--dsw-alias-interactive-bg-active); }
 .subject { flex: 1; min-width: 0; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xxs-12); color: var(--dsw-alias-label-primary); }
+/* The trailing `author · time` column: muted and capped, so a long author name
+   cannot starve the subject, and it ellipsizes instead of wrapping in a row. */
+.rowMeta { flex: 0 1 auto; min-width: 0; max-width: 40%; padding-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-tertiary); }
 .notice { padding: 8px 12px; }
 
 /* ── Floating card (commit hover) ────────────────────────────────────────── */
@@ -135,3 +120,46 @@
   font: var(--dsw-font-xs-13);
   line-height: 1.6;
 }
+/* ── Commit details: the changed-file list ─────────────────────────────────
+   The details tab's answer to "what did this commit touch?" — the patch below
+   only shows it as hunks, and the file rows are also the entry point to the
+   content tab's whole file at that revision. */
+.detailFiles {
+  min-width: 0;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.detailFilesHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.detailFileTotals { display: inline-flex; gap: 6px; font: var(--dsw-font-markdown-code-block-small); }
+.detailFileList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.detailFileItem { min-width: 0; }
+/* One row is a real button when the content view can open it, so the click
+   target keeps the keyboard/focus behaviour of the rest of the pane. */
+.detailFileRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-markdown-code-block-small);
+  text-align: start;
+  cursor: pointer;
+}
+.detailFileRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.detailFileRow:focus-visible { outline: 1px solid var(--dsw-alias-state-focus-ring, var(--dsw-alias-border-l2)); outline-offset: -1px; }
+.detailFileRow[aria-current="true"] { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.detailFilePath { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+.detailFileTag { flex: none; color: var(--dsw-alias-label-tertiary); font: var(--dsw-font-xxxs-11); }
+.detailFileStats { flex: none; display: inline-flex; gap: 5px; margin-inline-start: auto; }
+.detailFileMore { color: var(--dsw-alias-label-tertiary); font: var(--dsw-font-xxxs-11); }
+.fileAdd { color: var(--dsw-alias-state-success-primary, var(--dsw-alias-label-secondary)); }
+.fileDel { color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary)); }

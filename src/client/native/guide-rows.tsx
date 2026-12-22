@@ -20,8 +20,11 @@ export interface GuideRowsInputProps {
 export function GuideRowsInput({ value, onCommit, label }: GuideRowsInputProps) {
   const commit = (raw: string, input: HTMLInputElement): void => {
     const parsed = Number(raw)
-    const next = Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : value
-    if (next !== value) onCommit(next)
+    const next = Number.isSafeInteger(parsed) && parsed >= 1
+      ? parsed
+      : value
+    if (next !== value)
+      onCommit(next)
     input.value = String(next)
   }
   return (
@@ -33,9 +36,10 @@ export function GuideRowsInput({ value, onCommit, label }: GuideRowsInputProps) 
       className={css.rowsInput}
       defaultValue={String(value)}
       aria-label={label}
-      onBlur={event => { commit(event.currentTarget.value, event.currentTarget) }}
+      onBlur={(event) => { commit(event.currentTarget.value, event.currentTarget) }}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key === 'Enter')
+          event.currentTarget.blur()
       }}
     />
   )

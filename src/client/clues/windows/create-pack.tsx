@@ -1,3 +1,7 @@
+import type { ReactNode } from 'react'
+import type { CluePack } from '../../../clues/types.ts'
+import type { BetterSidebarWindowsClientFace, WindowHandle } from '../../windows/types.ts'
+import type { BetterSidebarCluesClientFace } from '../registry.ts'
 /**
  * The clue pack creation window (S9).
  *
@@ -17,13 +21,9 @@
  * supplies the compact content and reads the shared `onBeforeClose` hook.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
-import type { CluePack } from '../../../clues/types.ts'
-import type { BetterSidebarCluesClientFace } from '../registry.ts'
-import type { BetterSidebarWindowsClientFace, WindowHandle } from '../../windows/types.ts'
-import { clueErrorMessage } from '../copy.ts'
-import { t } from '../../locales.ts'
+import { t } from '../../locales/index.ts'
 import { ActionButton, ActionFooter, Field, Notice, TextInput } from '../../ui/index.ts'
+import { clueErrorMessage } from '../copy.ts'
 import css from './create-pack.module.css'
 
 /** The stable window id of one workspace's creation surface. */
@@ -47,11 +47,11 @@ interface OpenCreatePackWindowOptions {
   readonly face: BetterSidebarCluesClientFace
   readonly workspaceId: string
   /** Called once, AFTER the window has closed, with the created pack. */
-  onCreated(pack: CluePack): void
+  onCreated: (pack: CluePack) => void
   /** Released exactly once when the window actually closes — including Cancel. */
-  onClosed?(): void
+  onClosed?: () => void
   /** The tab's shared notice channel (used for a failed create). */
-  onNotice(message: string): void
+  onNotice: (message: string) => void
   /** The control that opened the window (places it; no focus stealing). */
   readonly anchor?: HTMLElement | null
 }
@@ -73,14 +73,18 @@ export function openCreatePackWindow(options: OpenCreatePackWindowOptions): Wind
     title: title(),
     size: 'compact',
     bodyLayout: 'fill',
-    ...(options.anchor === undefined ? {} : { anchor: options.anchor }),
+    ...(options.anchor === undefined
+      ? {}
+      : { anchor: options.anchor }),
     content: <CreatePackPage {...options} guard={guard} />,
     // The close control and Escape both land here. A create in flight must
     // never lose its result or its draft, so refuse until it settles.
     onBeforeClose: () => !guard.busy,
     // The host's onClose is a REAL close (Cancel, Escape, success), never the
     // activation teardown: release the owner's workspace/scope pin there.
-    ...(options.onClosed === undefined ? {} : { onClose: options.onClosed }),
+    ...(options.onClosed === undefined
+      ? {}
+      : { onClose: options.onClosed }),
   })
   guard.handle = handle
   return handle
@@ -100,8 +104,11 @@ function CreatePackPage(props: OpenCreatePackWindowOptions & { readonly guard: C
 
   const submit = useCallback(async (): Promise<void> => {
     // Synchronous latch: two clicks in the same tick cannot issue two creates.
-    if (guard.busy) return
-    const name = draft.trim() === '' ? t('cluePacksUntitled') : draft.trim()
+    if (guard.busy)
+      return
+    const name = draft.trim() === ''
+      ? t('cluePacksUntitled')
+      : draft.trim()
     guard.busy = true
     setBusy(true)
     setError(null)
@@ -113,17 +120,26 @@ function CreatePackPage(props: OpenCreatePackWindowOptions & { readonly guard: C
       // callback that opens the new collection never races the create window.
       await guard.handle?.close()
       onCreated(created.pack)
-    } catch (failure) {
+    }
+    catch (failure) {
       guard.busy = false
       setBusy(false)
       const message = clueErrorMessage(failure, t('cluePackSaveFailed'))
       setError(message)
       onNotice(message)
     }
-  }, [face, workspaceId, guard, draft, onCreated, onNotice])
+  }, [
+    face,
+    workspaceId,
+    guard,
+    draft,
+    onCreated,
+    onNotice,
+  ])
 
   const cancel = useCallback((): void => {
-    if (guard.busy) return
+    if (guard.busy)
+      return
     void guard.handle?.close()
   }, [guard])
 
@@ -131,7 +147,10 @@ function CreatePackPage(props: OpenCreatePackWindowOptions & { readonly guard: C
     <form
       className={css.root}
       aria-busy={busy}
-      onSubmit={(event) => { event.preventDefault(); if (!guard.busy) void submit() }}
+      onSubmit={(event) => {
+        event.preventDefault(); if (!guard.busy)
+          void submit()
+      }}
     >
       <Field label={t('cluePacksNamePlaceholder')}>
         <TextInput
@@ -146,12 +165,17 @@ function CreatePackPage(props: OpenCreatePackWindowOptions & { readonly guard: C
 
       {error !== null && <Notice kind="error">{error}</Notice>}
 
-      <ActionFooter bleed end={<>
-        <ActionButton disabled={busy} onClick={cancel}>{t('cancel')}</ActionButton>
-        <ActionButton type="submit" variant="primary" busy={busy}>
-          {t('cluePacksCreate')}
-        </ActionButton>
-      </>} />
+      <ActionFooter
+        bleed
+        end={(
+          <>
+            <ActionButton disabled={busy} onClick={cancel}>{t('cancel')}</ActionButton>
+            <ActionButton type="submit" variant="primary" busy={busy}>
+              {t('cluePacksCreate')}
+            </ActionButton>
+          </>
+        )}
+      />
     </form>
   )
 }

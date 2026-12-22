@@ -1,3 +1,7 @@
+import type { ReactNode } from 'react'
+import type { FeishuTaskDocumentData, FeishuTaskField, FeishuTaskTime } from '../../../../clues/sources/feishu/format.ts'
+import type { ClueFormatRendererProps, JsonValue } from '../../../../clues/types.ts'
+import type { FeishuClientLabels } from './labels.ts'
 /**
  * Feishu task form editor (`feishu.task.document`).
  *
@@ -18,23 +22,19 @@
  * `+complete` / `+reopen` action — the form does not invent a second write
  * path. Read-only preview mode renders the same fields as static text.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { ClueFormatRendererProps, JsonValue } from '../../../../clues/types.ts'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   FEISHU_FORMATS,
+
   parseTaskDocument,
   validateTaskDocument,
-  type FeishuTaskDocumentData,
-  type FeishuTaskField,
-  type FeishuTaskTime,
 } from '../../../../clues/sources/feishu/format.ts'
-import { TextDocumentContent } from '../../../windows/format-content.tsx'
-import css from './feishu.module.css'
-import type { FeishuClientLabels } from './labels.ts'
-import { appDate, appDateTime } from './time.ts'
-import { t } from '../../../locales.ts'
-import { personLabel } from '../../resource-summary.tsx'
+import { t } from '../../../locales/index.ts'
 import { ActionButton, ActionFooter, Checkbox, Field, TextArea, TextInput } from '../../../ui/index.ts'
+import { TextDocumentContent } from '../../../windows/format-content.tsx'
+import { personLabel } from '../../resource-summary.tsx'
+import css from './feishu.module.css'
+import { appDate, appDateTime } from './time.ts'
 
 /** Props of {@link FeishuTaskEditor}. */
 export interface FeishuTaskEditorProps extends ClueFormatRendererProps {
@@ -51,26 +51,38 @@ export interface FeishuTaskEditorProps extends ClueFormatRendererProps {
 
 /** Two-digit zero padding. */
 function pad(value: number): string {
-  return value < 10 ? `0${value}` : String(value)
+  return value < 10
+    ? `0${value}`
+    : String(value)
 }
 
 /** The local `datetime-local` / `date` input value of one instant. */
 function inputValueOf(time: FeishuTaskTime | null): string {
-  if (time === null) return ''
+  if (time === null)
+    return ''
   const millis = Number(time.timestamp)
-  if (!Number.isFinite(millis)) return ''
+  if (!Number.isFinite(millis))
+    return ''
   const date = new Date(millis)
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-  if (time.isAllDay) return day
+  if (time.isAllDay)
+    return day
   return `${day}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 /** Parse one local input value back to an instant, preserving the all-day flag. */
 function timeOfInput(value: string, allDay: boolean): FeishuTaskTime | undefined {
-  if (value === '') return undefined
-  const millis = new Date(allDay ? `${value}T00:00:00` : value).getTime()
-  if (!Number.isFinite(millis)) return undefined
-  return { timestamp: String(millis), isAllDay: allDay }
+  if (value === '')
+    return undefined
+  const millis = new Date(allDay
+    ? `${value}T00:00:00`
+    : value).getTime()
+  if (!Number.isFinite(millis))
+    return undefined
+  return {
+    timestamp: String(millis),
+    isAllDay: allDay,
+  }
 }
 
 /** Human-readable updated timestamp (app locale when supplied). */
@@ -78,8 +90,10 @@ function displayUpdatedAt(
   value: string | undefined,
   formatDateTime: ((value: string) => string) | undefined,
 ): string | undefined {
-  if (value === undefined || value === '') return undefined
-  if (formatDateTime !== undefined) return formatDateTime(value)
+  if (value === undefined || value === '')
+    return undefined
+  if (formatDateTime !== undefined)
+    return formatDateTime(value)
   return appDateTime(value)
 }
 
@@ -89,11 +103,14 @@ function displayTime(
   labels: FeishuClientLabels,
   formatDateTime: ((value: string) => string) | undefined,
 ): string {
-  if (time === null) return labels.noTime
+  if (time === null)
+    return labels.noTime
   // All-day semantics win over the generic formatter: an all-day date must not
   // be rendered as a date+time just because S9 supplied a date-time formatter.
-  if (time.isAllDay) return appDate(time.timestamp)
-  if (formatDateTime !== undefined) return formatDateTime(time.timestamp)
+  if (time.isAllDay)
+    return appDate(time.timestamp)
+  if (formatDateTime !== undefined)
+    return formatDateTime(time.timestamp)
   return appDateTime(time.timestamp)
 }
 
@@ -109,22 +126,55 @@ function TaskReadOnly(props: {
   const updatedAt = displayUpdatedAt(task.updatedAt, formatDateTime)
   return (
     <section className={css.panel} data-feishu-task-preview="" data-feishu-task-read-only="" data-feishu-task-state={task.completed ? 'completed' : 'open'}>
-      {embedded !== true && <div className={css.meta}>
-        <span className={css.badge} data-feishu-task-completed={task.completed ? 'true' : 'false'}>
-          {task.completed ? labels.completed : labels.open}
-        </span>
-        <span className={css.badge}>
-          {labels.taskGuid} {task.guid}
-        </span>
-      </div>}
+      {embedded !== true && (
+        <div className={css.meta}>
+          <span className={css.badge} data-feishu-task-completed={task.completed ? 'true' : 'false'}>
+            {task.completed ? labels.completed : labels.open}
+          </span>
+          <span className={css.badge}>
+            {labels.taskGuid}
+            {' '}
+            {task.guid}
+          </span>
+        </div>
+      )}
       {embedded !== true && <h3 className={css.title}>{task.title}</h3>}
-      {embedded === true && <dl className={css.taskFacts}>
-        <div><dt>{t('cluePreviewStatus')}</dt><dd data-feishu-task-completed={task.completed ? 'true' : 'false'}>{task.completed ? labels.completed : labels.open}</dd></div>
-        {props.assignees?.length ? <div><dt>{t('clueResourceAssignees')}</dt><dd>{props.assignees.join(', ')}</dd></div> : null}
-        {task.start !== null && <div><dt>{labels.start}</dt><dd>{displayTime(task.start, labels, formatDateTime)}</dd></div>}
-        {task.due !== null && <div><dt>{labels.due}</dt><dd>{displayTime(task.due, labels, formatDateTime)}</dd></div>}
-      </dl>}
-      <dl className={css.fields} {...(embedded === true ? { 'aria-label': t('clueResourceBody') } : {})}>
+      {embedded === true && (
+        <dl className={css.taskFacts}>
+          <div>
+            <dt>{t('cluePreviewStatus')}</dt>
+            <dd data-feishu-task-completed={task.completed ? 'true' : 'false'}>{task.completed ? labels.completed : labels.open}</dd>
+          </div>
+          {props.assignees?.length
+            ? (
+                <div>
+                  <dt>{t('clueResourceAssignees')}</dt>
+                  <dd>{props.assignees.join(', ')}</dd>
+                </div>
+              )
+            : null}
+          {task.start !== null && (
+            <div>
+              <dt>{labels.start}</dt>
+              <dd>{displayTime(task.start, labels, formatDateTime)}</dd>
+            </div>
+          )}
+          {task.due !== null && (
+            <div>
+              <dt>{labels.due}</dt>
+              <dd>{displayTime(task.due, labels, formatDateTime)}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      <dl
+        className={css.fields}
+        {...(embedded === true
+          ? {
+              'aria-label': t('clueResourceBody'),
+            }
+          : {})}
+      >
         {embedded !== true && (
           <>
             <div className={css.fieldRow}>
@@ -137,7 +187,12 @@ function TaskReadOnly(props: {
             </div>
           </>
         )}
-        <div className={embedded === true ? css.bodyRow : css.fieldRow} data-feishu-task-description="">
+        <div
+          className={embedded === true
+            ? css.bodyRow
+            : css.fieldRow}
+          data-feishu-task-description=""
+        >
           {embedded !== true && <dt>{labels.description}</dt>}
           <dd>
             {task.description === ''
@@ -179,7 +234,7 @@ function TimeField(props: {
   readonly labels: FeishuClientLabels
   readonly error?: string
   readonly disabled: boolean
-  onChange(time: FeishuTaskTime | null): void
+  onChange: (time: FeishuTaskTime | null) => void
 }): ReactNode {
   const { id, field, label, time, labels, error, disabled, onChange } = props
   const inputRef = useRef<HTMLInputElement>(null)
@@ -188,7 +243,8 @@ function TimeField(props: {
   useEffect(() => {
     // Clicking “Set time” replaces the button with the input; move focus there
     // so keyboard users are not dropped onto the document body.
-    if (wasNull.current && time !== null) inputRef.current?.focus()
+    if (wasNull.current && time !== null)
+      inputRef.current?.focus()
     wasNull.current = time === null
     // A controlled value change (a clear, an external reset or the host
     // reloading another task) invalidates the local parse error: keeping it
@@ -198,26 +254,38 @@ function TimeField(props: {
   if (time === null) {
     return (
       <Field label={label} data-feishu-task-field={field}>
-        <button
-          type="button"
+        <ActionButton
+          variant="link"
+          size="xs"
           className={css.linkButton}
           data-feishu-task-set-time={field}
           aria-label={`${label}: ${labels.setTime}`}
           disabled={disabled}
-          onClick={() => { onChange({ timestamp: String(Date.now()), isAllDay: false }) }}
+          onClick={() => {
+            onChange({
+              timestamp: String(Date.now()),
+              isAllDay: false,
+            })
+          }}
         >
           {labels.setTime}
-        </button>
+        </ActionButton>
       </Field>
     )
   }
   const shownError = error ?? clearError
   const errorId = `${id}-error`
   return (
-    <Field label={label} htmlFor={id} data-feishu-task-field={field}
-      error={shownError === undefined ? undefined : (
-        <span id={errorId} data-feishu-task-error={field} data-feishu-task-time-error={field}>{shownError}</span>
-      )}>
+    <Field
+      label={label}
+      htmlFor={id}
+      data-feishu-task-field={field}
+      error={shownError === undefined
+        ? undefined
+        : (
+            <span id={errorId} data-feishu-task-error={field} data-feishu-task-time-error={field}>{shownError}</span>
+          )}
+    >
       <div className={css.timeRow}>
         <TextInput
           ref={inputRef}
@@ -228,7 +296,9 @@ function TimeField(props: {
           disabled={disabled}
           data-feishu-task-input={field}
           aria-invalid={shownError !== undefined}
-          aria-describedby={shownError === undefined ? undefined : errorId}
+          aria-describedby={shownError === undefined
+            ? undefined
+            : errorId}
           onChange={(event) => {
             if (event.target.value === '') {
               // Clearing an input emits no time; the host names the field in
@@ -239,7 +309,8 @@ function TimeField(props: {
             }
             setClearError(undefined)
             const next = timeOfInput(event.target.value, time.isAllDay)
-            if (next !== undefined) onChange(next)
+            if (next !== undefined)
+              onChange(next)
             else setClearError(labels.invalidTime)
           }}
         />
@@ -283,8 +354,12 @@ export function FeishuTaskEditor(props: FeishuTaskEditorProps): ReactNode {
         task={task}
         assignees={props.document.info?.assignees?.map(personLabel).filter(label => label !== undefined)}
         labels={labels}
-        {...(props.formatDateTime === undefined ? {} : { formatDateTime: props.formatDateTime })}
-        {...(props.embedded === undefined ? {} : { embedded: props.embedded })}
+        {...(props.formatDateTime === undefined
+          ? {}
+          : { formatDateTime: props.formatDateTime })}
+        {...(props.embedded === undefined
+          ? {}
+          : { embedded: props.embedded })}
       />
     )
   }
@@ -292,7 +367,8 @@ export function FeishuTaskEditor(props: FeishuTaskEditorProps): ReactNode {
   const errors = validateTaskDocument(task)
   const errorOf = (field: FeishuTaskField): string | undefined => {
     const error = errors.find(candidate => candidate.field === field)
-    if (error === undefined) return undefined
+    if (error === undefined)
+      return undefined
     switch (error.code) {
       case 'title-required':
         return labels.titleRequired
@@ -307,7 +383,10 @@ export function FeishuTaskEditor(props: FeishuTaskEditorProps): ReactNode {
     }
   }
   const emit = (patch: Partial<FeishuTaskDocumentData>): void => {
-    props.onChange({ ...task, ...patch } as unknown as JsonValue)
+    props.onChange({
+      ...task,
+      ...patch,
+    } as unknown as JsonValue)
   }
   const idOf = (field: string): string => `${idPrefix}-${field}`
   const errorIdOf = (field: string): string => `${idPrefix}-${field}-error`
@@ -320,20 +399,29 @@ export function FeishuTaskEditor(props: FeishuTaskEditorProps): ReactNode {
       {props.embedded !== true && (
         <div className={css.meta}>
           <span className={css.badge}>
-            {labels.taskGuid} {task.guid}
+            {labels.taskGuid}
+            {' '}
+            {task.guid}
           </span>
           {displayUpdatedAt(task.updatedAt, props.formatDateTime) !== undefined && (
             <span className={css.badge} data-feishu-task-updated-at="">
-              {labels.updatedAt} {displayUpdatedAt(task.updatedAt, props.formatDateTime)}
+              {labels.updatedAt}
+              {' '}
+              {displayUpdatedAt(task.updatedAt, props.formatDateTime)}
             </span>
           )}
         </div>
       )}
 
-      <Field label={labels.title} htmlFor={idOf('title')}
-        error={errorOf('title') === undefined ? undefined : (
-          <span id={errorIdOf('title')} data-feishu-task-error="title">{errorOf('title')}</span>
-        )}>
+      <Field
+        label={labels.title}
+        htmlFor={idOf('title')}
+        error={errorOf('title') === undefined
+          ? undefined
+          : (
+              <span id={errorIdOf('title')} data-feishu-task-error="title">{errorOf('title')}</span>
+            )}
+      >
         <TextInput
           id={idOf('title')}
           className={css.input}
@@ -342,7 +430,9 @@ export function FeishuTaskEditor(props: FeishuTaskEditorProps): ReactNode {
           disabled={props.saving}
           data-feishu-task-input="title"
           aria-invalid={errorOf('title') !== undefined}
-          aria-describedby={errorOf('title') === undefined ? undefined : errorIdOf('title')}
+          aria-describedby={errorOf('title') === undefined
+            ? undefined
+            : errorIdOf('title')}
           onChange={(event) => { emit({ title: event.target.value }) }}
         />
       </Field>
@@ -392,7 +482,7 @@ export function FeishuTaskEditor(props: FeishuTaskEditorProps): ReactNode {
       </label>
 
       {props.onSave !== undefined && props.embedded !== true && (
-        <ActionFooter end={
+        <ActionFooter end={(
           <ActionButton
             variant="primary"
             busy={props.saving}
@@ -402,7 +492,8 @@ export function FeishuTaskEditor(props: FeishuTaskEditorProps): ReactNode {
           >
             {props.saving ? labels.saving : labels.save}
           </ActionButton>
-        } />
+        )}
+        />
       )}
     </form>
   )

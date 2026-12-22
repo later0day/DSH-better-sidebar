@@ -8,7 +8,7 @@
  * strings so a language switch re-renders without a registry notification.
  */
 import type { ComponentType, ReactNode } from 'react'
-import type { Context } from '../../context-types.ts'
+import type { Context } from '../../shared/context-types.ts'
 import type { TabDescriptor } from '../service.ts'
 import { descriptorIdOfGuideEntry, guideIdentityOfDescriptor, guideKeyOf } from './guide-ids.ts'
 
@@ -25,7 +25,7 @@ export interface NativeGuideEntry {
   /** Card title in the active language. */
   readonly title: () => string
   /** Optional one-line description in the active language. */
-  readonly description?: () => string
+  readonly description?: () => string | undefined
   /** Optional card glyph component. */
   readonly icon?: ComponentType<{ size?: number }>
   /** The Better Sidebar descriptor that owns this card, when it is ours. */
@@ -35,29 +35,30 @@ export interface NativeGuideEntry {
 /** The catalog face the guide body and the settings section share. */
 export interface NativeGuideCatalog {
   /** Reference-stable snapshot of the registered guide cards. */
-  getSnapshot(): readonly NativeGuideEntry[]
+  getSnapshot: () => readonly NativeGuideEntry[]
   /** Observe registry changes. */
-  subscribe(listener: () => void): () => void
+  subscribe: (listener: () => void) => () => void
 }
 
 /** The slice of the host tab registry this module reads. */
 interface GuideRegistry {
-  guide(): readonly {
+  guide: () => readonly {
     readonly id: string
     readonly kind: string
     readonly providerId: string
     readonly title: () => string
-    readonly description?: () => string
+    readonly description?: unknown
     readonly icon?: ComponentType<{ size?: number }>
   }[]
-  subscribe(listener: () => void): () => void
+  subscribe: (listener: () => void) => () => void
 }
 
 const EMPTY: readonly NativeGuideEntry[] = []
 
 /** A descriptor glyph as a component the guide card can render. */
 function descriptorIcon(icon: TabDescriptor['icon']): ComponentType<{ size?: number }> | undefined {
-  if (icon === undefined) return undefined
+  if (icon === undefined)
+    return undefined
   if (typeof icon === 'function') {
     return (props: { size?: number }) => icon(props.size ?? 16)
   }
@@ -66,7 +67,33 @@ function descriptorIcon(icon: TabDescriptor['icon']): ComponentType<{ size?: num
 
 /** A descriptor's copy, resolved through the same thunk contract as the guide. */
 function descriptorTitle(title: TabDescriptor['title']): () => string {
-  return typeof title === 'function' ? title : () => title
+  return typeof title === 'function'
+    ? title
+    : () => title
+}
+
+/** Keep localized descriptions live and isolate faulty third-party providers to their own card. */
+function guideDescription(value: unknown): Pick<NativeGuideEntry, 'description'> {
+  if (typeof value === 'string') {
+    return {
+      description: () => value,
+    }
+  }
+  if (typeof value !== 'function')
+    return {}
+  return {
+    description() {
+      try {
+        const text: unknown = value.call(this)
+        return typeof text === 'string'
+          ? text
+          : undefined
+      }
+      catch {
+        return undefined
+      }
+    },
+  }
 }
 
 /**
@@ -85,14 +112,17 @@ export function mergeGuideEntries(
   const byKey = new Set(entries.map(entry => entry.key))
   const merged = [...entries]
   for (const descriptor of descriptors) {
-    if (descriptor.hidden === true || descriptor.bottomOnly === true) continue
+    if (descriptor.hidden === true || descriptor.bottomOnly === true)
+      continue
     // An enabled type without a live guide entry simply has no start-page
     // presence; only a switched-off type needs a synthetic row so its switch
     // can turn it back on.
-    if (tabsEnabled[descriptor.id] !== false) continue
+    if (tabsEnabled[descriptor.id] !== false)
+      continue
     const identity = guideIdentityOfDescriptor(descriptor.id)
     const key = guideKeyOf(identity.providerId, identity.entryId)
-    if (byKey.has(key)) continue
+    if (byKey.has(key))
+      continue
     byKey.add(key)
     const icon = descriptorIcon(descriptor.icon)
     merged.push({
@@ -101,10 +131,10 @@ export function mergeGuideEntries(
       entryId: identity.entryId,
       kind: identity.kind,
       title: descriptorTitle(descriptor.title),
-      ...(descriptor.description === undefined
+      ...guideDescription(descriptor.description),
+      ...(icon === undefined
         ? {}
-        : { description: typeof descriptor.description === 'function' ? descriptor.description : () => descriptor.description as string }),
-      ...(icon === undefined ? {} : { icon }),
+        : { icon }),
       descriptorId: descriptor.id,
     })
   }
@@ -113,7 +143,8 @@ export function mergeGuideEntries(
 
 /** One registry snapshot, normalized. */
 function entriesOf(registry: GuideRegistry | undefined): readonly NativeGuideEntry[] {
-  if (registry === undefined) return EMPTY
+  if (registry === undefined)
+    return EMPTY
   return registry.guide().map((entry) => {
     const descriptorId = descriptorIdOfGuideEntry(entry.providerId, entry.id)
     return {
@@ -122,9 +153,13 @@ function entriesOf(registry: GuideRegistry | undefined): readonly NativeGuideEnt
       entryId: entry.id,
       kind: entry.kind,
       title: entry.title,
-      ...(entry.description === undefined ? {} : { description: entry.description }),
-      ...(entry.icon === undefined ? {} : { icon: entry.icon }),
-      ...(descriptorId === undefined ? {} : { descriptorId }),
+      ...guideDescription(entry.description),
+      ...(entry.icon === undefined
+        ? {}
+        : { icon: entry.icon }),
+      ...(descriptorId === undefined
+        ? {}
+        : { descriptorId }),
     }
   })
 }
@@ -134,7 +169,7 @@ function entriesOf(registry: GuideRegistry | undefined): readonly NativeGuideEnt
  * @param ctx - the client context.
  * @returns the catalog plus the disposer releasing its registry subscription.
  */
-export function createNativeGuideCatalog(ctx: Context): { catalog: NativeGuideCatalog; dispose: () => void } {
+export function createNativeGuideCatalog(ctx: Context): { catalog: NativeGuideCatalog, dispose: () => void } {
   const listeners = new Set<() => void>()
   let snapshot: readonly NativeGuideEntry[] = EMPTY
   let registry: GuideRegistry | undefined

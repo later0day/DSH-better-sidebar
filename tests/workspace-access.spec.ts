@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { workspaceCwdOf } from '../src/host/session-cwd.ts'
 import { apply } from '../src/index.ts'
-import { encodeHtmlUrl } from '../src/html-route.ts'
-import type { SidebarWebRoute, SidebarWebUpgradeRoute } from '../src/context-types.ts'
+import { encodeHtmlUrl } from '../src/shared/html-route.ts'
+import type { SidebarWebRoute, SidebarWebUpgradeRoute } from '../src/shared/context-types.ts'
 import { removeTree } from './temp-tree.ts'
 
 const launchExternalMock = vi.hoisted(() => vi.fn(() => Promise.resolve({ started: true as const })))
-vi.mock('../src/open-external.ts', () => ({ launchExternal: launchExternalMock }))
+vi.mock('../src/host/fs/open-external.ts', () => ({ launchExternal: launchExternalMock }))
 
 interface WireResult {
   status: number
@@ -106,6 +107,17 @@ function mountRejecting(workspace: string): {
 }
 
 describe('workspace-access authorization gate', () => {
+  it('denies a listener returning true without calling next', async () => {
+    const ctx = {
+      sessions: { get: () => ({ header: { cwd: '/workspace' } }) },
+      get: () => undefined,
+      waterfall: async () => true,
+    }
+    await expect(workspaceCwdOf(ctx as never, 'blocked-session')).rejects.toMatchObject({
+      code: 'workspace-unavailable', status: 409,
+    })
+  })
+
   it('blocks local filesystem and process surfaces before they act', async () => {
     const workspace = mkdtempSync(join(tmpdir(), 'dsh-sidebar-workspace-access-'))
     roots.push(workspace)
@@ -136,12 +148,21 @@ describe('workspace-access authorization gate', () => {
     blocked(json)
     expect(existsSync(created)).toBe(false)
 
+    blocked(await invokeJson(route('/sidebar/api'), 'git.status', { sessionId: 'blocked-session' }))
+    const uploadQuery = new URLSearchParams({ sessionId: 'blocked-session', dir: workspace, relativePath: 'blocked.txt' })
+    const upload = await invokeRoute(route('/sidebar/upload'), 'POST', `/sidebar/upload?${uploadQuery}`, 'blocked')
+    blocked(upload)
+    expect(upload.reads).toBe(0)
+    expect(existsSync(created)).toBe(false)
+
     // Raw editor save: authorization also precedes body consumption and writes.
     const query = new URLSearchParams({ sessionId: 'blocked-session', path: existing })
     const write = await invokeRoute(route('/sidebar/write'), 'POST', `/sidebar/write?${query}`, 'changed')
     blocked(write)
     expect(write.reads).toBe(0)
     expect(readFileSync(existing, 'utf8')).toBe('unchanged')
+
+    blocked(await invokeRoute(route('/sidebar/archive'), 'GET', '/sidebar/archive?sessionId=blocked-session&id=blocked'))
 
     // Both local streaming surfaces stop before stat/open/createReadStream.
     const mediaQuery = new URLSearchParams({ sessionId: 'blocked-session', path: existing })
@@ -157,6 +178,6 @@ describe('workspace-access authorization gate', () => {
     blocked(opened)
     expect(launchExternalMock).not.toHaveBeenCalled()
 
-    expect(waterfall).toHaveBeenCalledTimes(5)
+    expect(waterfall).toHaveBeenCalledTimes(8)
   })
 })

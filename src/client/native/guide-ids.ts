@@ -18,9 +18,21 @@ export function nativeId(descriptorId: string): string {
   return NATIVE_ID_PREFIX + descriptorId
 }
 
+/**
+ * Whether an implementation id is one of this plugin's own native
+ * registrations. The host registry's `entries()` lists EVERY kind in force,
+ * this plugin's included, and the settings inventory must not repeat a type
+ * that already has its own switch.
+ * @param providerId - a registration's implementation id.
+ * @returns true when this plugin registered it.
+ */
+export function isNativeOwnedId(providerId: string): boolean {
+  return providerId.startsWith(NATIVE_ID_PREFIX)
+}
+
 /** Stable identity of one host guide card: provider implementation + entry id. */
 export function guideKeyOf(providerId: string, entryId: string): string {
-  return providerId + '::' + entryId
+  return `${providerId}::${entryId}`
 }
 
 /** The native identity a Better Sidebar descriptor registers under. */
@@ -30,9 +42,17 @@ export function guideIdentityOfDescriptor(descriptorId: string): {
   kind: string
 } {
   if (descriptorId === EDITOR_KIND) {
-    return { providerId: nativeId(FILES_KIND), entryId: FILES_KIND, kind: FILES_KIND }
+    return {
+      providerId: nativeId(FILES_KIND),
+      entryId: FILES_KIND,
+      kind: FILES_KIND,
+    }
   }
-  return { providerId: nativeId(descriptorId), entryId: descriptorId, kind: descriptorId }
+  return {
+    providerId: nativeId(descriptorId),
+    entryId: descriptorId,
+    kind: descriptorId,
+  }
 }
 
 /**
@@ -41,8 +61,12 @@ export function guideIdentityOfDescriptor(descriptorId: string): {
  * editor descriptor's page.
  */
 export function descriptorIdOfGuideEntry(providerId: string, entryId: string): string | undefined {
-  if (providerId === nativeId(FILES_KIND) && entryId === FILES_KIND) return EDITOR_KIND
-  if (!providerId.startsWith(NATIVE_ID_PREFIX)) return undefined
+  if (providerId === nativeId(FILES_KIND) && entryId === FILES_KIND)
+    return EDITOR_KIND
+  if (!providerId.startsWith(NATIVE_ID_PREFIX))
+    return undefined
   const implementation = providerId.slice(NATIVE_ID_PREFIX.length)
-  return entryId === implementation ? implementation : undefined
+  return entryId === implementation
+    ? implementation
+    : undefined
 }

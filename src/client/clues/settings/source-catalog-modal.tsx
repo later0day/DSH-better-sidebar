@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react'
+import type { ClueSourceCatalogEntry } from './source-catalog.ts'
+import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
 /**
  * S8 "Add source plugin" modal body — a deliberate MIRROR of the repository's
  * generic `PluginListBody` (`src/client/add-plugin-modal.tsx`, outside S8's
@@ -12,23 +15,25 @@
  * it directly: the host Modal primitive runs hooks unconditionally, so an open
  * Modal must never be renderToString'd (same rule as `PluginListBody`).
  */
-import { useState, type ReactNode } from 'react'
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { ActionButton, TextInput } from '../../ui/index.ts'
-import { t } from '../../locales.ts'
-import { PLUGIN_TOPIC_URL } from '../../plugins-shared.ts'
-import { builtinClueSourcePlugins, type ClueSourceCatalogEntry } from './source-catalog.ts'
+import { useState } from 'react'
+import { t } from '../../locales/index.ts'
+import { PLUGIN_TOPIC_URL } from '../../shell/plugins-shared.ts'
 // Reuse the generic add-plugin modal's styles: this body is the same shape,
 // and the source modal must not grow a second visual language.
-import css from '../../SideCardSection.module.css'
+import css from '../../shell/side-card-section.module.css'
+import { ActionButton, TextInput } from '../../ui/index.ts'
+import { builtinClueSourcePlugins } from './source-catalog.ts'
 
 /** How long the "Copied" feedback stays on the copy button. */
 const COPIED_FEEDBACK_MS = 1500
 
 /** Resolve an i18n-friendly string-or-function value. */
 function textOf(value: string | (() => string) | undefined): string {
-  if (value === undefined) return ''
-  return typeof value === 'function' ? value() : value
+  if (value === undefined)
+    return ''
+  return typeof value === 'function'
+    ? value()
+    : value
 }
 
 /** Props of the catalog body (tests inject a custom/empty catalog). */
@@ -49,7 +54,8 @@ export function SourceCatalogBody(props: SourceCatalogBodyProps = {}) {
 
   const needle = query.trim().toLowerCase()
   const filtered = catalog.filter((entry) => {
-    if (needle === '') return true
+    if (needle === '')
+      return true
     return textOf(entry.name).toLowerCase().includes(needle)
       || entry.id.toLowerCase().includes(needle)
       || textOf(entry.description).toLowerCase().includes(needle)
@@ -60,7 +66,8 @@ export function SourceCatalogBody(props: SourceCatalogBodyProps = {}) {
   for (const entry of filtered) {
     const category = textOf(entry.category)
     const list = groups.get(category)
-    if (list === undefined) groups.set(category, [entry])
+    if (list === undefined)
+      groups.set(category, [entry])
     else list.push(entry)
   }
 
@@ -72,15 +79,20 @@ export function SourceCatalogBody(props: SourceCatalogBodyProps = {}) {
    */
   const copy = async (entry: ClueSourceCatalogEntry): Promise<void> => {
     const written = await writeClipboard(entry.install)
-    if (!written) return
+    if (!written)
+      return
     setCopiedId(entry.id)
     window.setTimeout(() => {
-      setCopiedId(current => (current === entry.id ? null : current))
+      setCopiedId(current => (current === entry.id
+        ? null
+        : current))
     }, COPIED_FEEDBACK_MS)
   }
 
-  /** Open the repository in a REAL new browser tab (a button, not an anchor,
-   *  so the sidebar link takeover cannot reroute it). */
+  /**
+   * Open the repository in a REAL new browser tab (a button, not an anchor,
+   *  so the sidebar link takeover cannot reroute it).
+   */
   const jump = (entry: ClueSourceCatalogEntry): void => {
     window.open(entry.url, '_blank', 'noopener')
   }
@@ -91,14 +103,14 @@ export function SourceCatalogBody(props: SourceCatalogBodyProps = {}) {
     return (
       <div key={entry.id} className={css.pluginEntry} data-clue-source-plugin={entry.id}>
         <div className={css.pluginEntryHead}>
-          <button
-            type="button"
+          <ActionButton
+            variant="link"
             className={css.pluginName}
             aria-label={`${t('openPlugin')}: ${name}`}
             onClick={() => { jump(entry) }}
           >
             {name}
-          </button>
+          </ActionButton>
           <span className={css.pluginEntryActions}>
             <ActionButton
               type="button"
@@ -114,7 +126,9 @@ export function SourceCatalogBody(props: SourceCatalogBodyProps = {}) {
               aria-label={`${t('copyInstall')}: ${name}`}
               onClick={() => { void copy(entry) }}
             >
-              {copiedId === entry.id ? t('copied') : t('copy')}
+              {copiedId === entry.id
+                ? t('copied')
+                : t('copy')}
             </ActionButton>
           </span>
         </div>
@@ -139,26 +153,32 @@ export function SourceCatalogBody(props: SourceCatalogBodyProps = {}) {
         placeholder={t('addPluginsSearch')}
         aria-label={t('addPluginsSearch')}
         value={query}
-        onChange={event => { setQuery(event.currentTarget.value) }}
+        onChange={(event) => { setQuery(event.currentTarget.value) }}
       />
       <div className={css.groupHeading}>
         <span>{t('addPluginsRecommended')}</span>
         <span className={css.count}>{filtered.length}</span>
       </div>
-      {catalog.length === 0 ? (
-        <div className={css.pluginEmpty}>{t('addPluginsEmpty')}</div>
-      ) : filtered.length === 0 ? (
-        <div className={css.pluginEmpty}>{t('addPluginsNoMatch')}</div>
-      ) : (
-        <div className={css.pluginEntries}>
-          {[...groups.entries()].map(([category, entries]) => (
-            <div key={category} className={css.pluginGroup}>
-              <div className={css.pluginGroupHeading}>{category}</div>
-              {entries.map(renderEntry)}
-            </div>
-          ))}
-        </div>
-      )}
+      {catalog.length === 0
+        ? (
+            <div className={css.pluginEmpty}>{t('addPluginsEmpty')}</div>
+          )
+        : filtered.length === 0
+          ? (
+              <div className={css.pluginEmpty}>{t('addPluginsNoMatch')}</div>
+            )
+          : (
+              <div className={css.pluginEntries}>
+                {[
+                  ...groups.entries(),
+                ].map(([category, entries]) => (
+                  <div key={category} className={css.pluginGroup}>
+                    <div className={css.pluginGroupHeading}>{category}</div>
+                    {entries.map(renderEntry)}
+                  </div>
+                ))}
+              </div>
+            )}
     </div>
   )
 }
