@@ -9,7 +9,7 @@
     <a href="https://github.com/omdsh-dev/DSH-better-sidebar/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/omdsh-dev/DSH-better-sidebar/actions/workflows/ci.yml/badge.svg" /></a>
     <a href="https://github.com/omdsh-dev/DSH-better-sidebar/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/omdsh-dev/DSH-better-sidebar" /></a>
     <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
-    <a href="https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions"><img alt="Supported DSH versions: 0.3.0-rc.1+" src="https://img.shields.io/badge/DSH-0.3.0--rc.1%2B-4d6bfe" /></a>
+    <a href="https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions"><img alt="Supported DSH versions: 0.3.0-rc.1+ and 0.4.0-alpha.1" src="https://img.shields.io/badge/DSH-0.3.0--rc.1%2B%20%7C%200.4.0--alpha.1-4d6bfe" /></a>
   </p>
 
   <p>
@@ -27,7 +27,7 @@
 </div>
 
 ```sh
-dsh plugin --profile web add dsh-better-sidebar@latest   # requires DSH 0.3.0-rc.1+, then hard-refresh (Cmd/Ctrl+Shift+R)
+dsh plugin --profile web add dsh-better-sidebar@latest   # requires DSH 0.3.0-rc.1+ or 0.4.0-alpha.1, then hard-refresh (Cmd/Ctrl+Shift+R)
 ```
 
 <div align="center">
@@ -115,7 +115,7 @@ Then **hard-refresh the browser** (`Cmd/Ctrl + Shift + R`). Replace `web` with y
 
 > [!IMPORTANT]
 > **Match the plugin version to your DSH host line.**
-> - **v0.36.0 requires DSH `0.3.0-rc.1+`** (`engines.dsh: ">=0.3.0-rc.1 <0.4.0"`, Cordis `4.2.0`).
+> - **v0.36.0 requires DSH `0.3.0-rc.1+` or `0.4.0-alpha.1`** (`engines.dsh: ">=0.3.0-rc.1 <0.4.0 || 0.4.0-alpha.1"`, Cordis `4.2.0`).
 > - Hosts on **DSH `0.2.3-alpha.4+`** must pin `dsh-better-sidebar@0.34.0-alpha.4`.
 > - Hosts on **DSH `0.2.2-rc.3+`** must pin `dsh-better-sidebar@0.33.0`.
 > - A `0.x` semver caret never spans a minor version, so one build serves one host line. Upgrade DSH or pin the exact version from the matrix below.
@@ -125,6 +125,7 @@ Then **hard-refresh the browser** (`Cmd/Ctrl + Shift + R`). Replace `web` with y
 
 | Your DSH version | Install command |
 | --- | --- |
+| **0.4.0-alpha.1** | `dsh plugin --profile web add dsh-better-sidebar@0.36.0` |
 | **0.3.0-rc.1+** | `dsh plugin --profile web add dsh-better-sidebar@0.36.0` |
 | **0.2.3-alpha.4+** | `dsh plugin --profile web add dsh-better-sidebar@0.34.0-alpha.4` |
 | **0.2.3-alpha.3** | `dsh plugin --profile web add dsh-better-sidebar@0.34.0-alpha.3` |
